@@ -72,6 +72,13 @@ def main():
         ):
             versions[name] = run(name + "-version", command).splitlines()[0]
 
+        # Suppress only supported informational statistics, never lint warnings.
+        # Optional Perl documentation is not required for capability detection.
+        help_result = subprocess.run(["verilator", "--help"], cwd=ROOT, env=env,
+                                     capture_output=True, text=True, timeout=60)
+        help_output = help_result.stdout + help_result.stderr
+        lint_options = ["--quiet-stats"] if re.search(r"^\s+--quiet-stats\b", help_output, re.MULTILINE) else []
+
         # This is an encoding fixture, not a program executed on a CPU.
         elf = "build/imm_gen/imm_cases.elf"
         run("assemble", [gcc, "-march=rv64i", "-mabi=lp64", "-nostdlib", "-nostartfiles",
@@ -112,7 +119,7 @@ def main():
                 re.search(r"^FAIL\b", output, re.MULTILINE)):
                 raise RuntimeError(f"XLEN={width}: failed or incomplete simulation\n{output}")
             lint = run(f"xlen{width}-lint", [
-                "verilator", "--lint-only", "--language", "1364-2005", "-Wall",
+                "verilator", *lint_options, "--lint-only", "--language", "1364-2005", "-Wall",
                 "--top-module", "imm_gen", f"-GXLEN={width}", "-Irtl/core", "rtl/core/imm_gen.v",
             ])
             if lint.strip():
@@ -131,7 +138,7 @@ def main():
         (OUT / "results.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
         print("Logs, objdump listing and vectors: build/imm_gen/")
         return 0
-    except (OSError, RuntimeError) as error:
+    except (OSError, RuntimeError, subprocess.SubprocessError) as error:
         print(f"FAIL: {error}", file=sys.stderr)
         return 1
 

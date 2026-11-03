@@ -66,3 +66,37 @@ The runner needs bare-metal RISC-V GCC, Icarus and Verilator; it accepts the `ri
 or `riscv64-unknown-elf-` toolchain prefix. Set `RISCV_TOOLCHAIN_BIN` if needed.
 Verified with GCC **13.2.0**, binutils **2.42**, Icarus/vvp **12.0** and Verilator **5.020**.
 Generated instructions, `objdump` listing, logs and `results.json` are saved in `build/imm_gen/`.
+
+## Branch unit
+
+### Results
+
+The current RTL passes **1,804 cases at XLEN=32** and **3,340 cases at XLEN=64**, with zero mismatches.
+Each case checks both taken and target outputs.
+Tests cover all eight `funct3` values with the branch enabled and disabled, sixteen fixed
+operand pairs, every operand bit, and twelve target-addition cases. Expected operand relationships
+and target values are supplied explicitly. Target cases include forward/backward B-format limits,
+XLEN wraparound and computation while the branch is disabled or the control is reserved.
+
+Native Mac tools: Icarus Verilog/vvp **13.0**, Verilator **5.054**.
+A temporary RTL copy with unsigned BLT produced eight failures at XLEN=64 and simulation exit
+status 1. The original RTL was preserved. The testbench uses Icarus's `$finish_and_return(1)`
+on a mismatch or incomplete check count; it prints at most ten failure details and a final summary.
+
+**Strict RTL lint passes at both widths with no warnings.** The leading zero assignment covers the
+disabled path, and the case default covers reserved controls. Restoring the leading assignment fixed
+a regression in which a disabled branch retained its previous taken value and inferred a latch.
+These results cover the standalone branch unit, not instruction execution or FPGA operation.
+
+### How to reproduce on macOS
+
+From the project root on macOS:
+
+```sh
+python3 scripts/test_branch_unit.py
+```
+
+The runner checks both widths, requires complete zero-failure summaries and clean lint,
+and saves logs, source hashes and `results.json` in `build/branch_unit/`. Newer Verilator
+success statistics are suppressed when the tool supports that option; warnings remain fatal.
+Windows uses Ubuntu WSL automatically, as with the other unit runners.

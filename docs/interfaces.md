@@ -72,3 +72,26 @@ are performed by other blocks.
 
 Shift instructions return the complete I-format field, including function bits.
 The ALU selects the low five or six bits for its shift amount.
+
+## Branch unit — module name: branch_unit
+
+The branch unit is combinational, with no clock or reset. `XLEN` is 32 or 64.
+
+| Port | Direction | Width | Meaning |
+|---|---|---|---|
+| a, b | Input | XLEN each | Register operands to compare |
+| funct3 | Input | 3 | Branch condition from the instruction |
+| is_branch | Input | 1 | Enables the branch condition |
+| pc | Input | XLEN | Address of the branch instruction |
+| imm | Input | XLEN | Sign-extended byte offset from the immediate generator |
+| branch_taken | Output | 1 | Enabled branch condition is true |
+| branch_target | Output | XLEN | `pc + imm`, truncated to XLEN bits |
+
+`funct3` selects BEQ (000), BNE (001), BLT (100), BGE (101), BLTU (110),
+or BGEU (111). BLT/BGE compare signed operands; BLTU/BGEU compare unsigned
+operands. Reserved values 010/011 and `is_branch = 0` produce `branch_taken = 0`.
+Instruction legality remains the decoder's responsibility.
+
+`branch_target` is computed regardless of `branch_taken`; the core selects whether
+to use it. The offset already includes the B-format low zero bit and must not be
+shifted again. This unit does not implement JALR bit clearing or address validation.

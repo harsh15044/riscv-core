@@ -50,6 +50,10 @@ def main():
             return 1
         versions[tool] = output.splitlines()[0]
 
+    # Newer Verilator versions print success statistics; warnings stay fatal.
+    _, help_output = run("verilator-help", ["verilator", "--help"])
+    lint_options = ["--quiet-stats"] if re.search(r"^\s+--quiet-stats\b", help_output, re.MULTILINE) else []
+
     results = []
     for width in (32, 64):
         entry = {"xlen": width, "status": "FAIL"}
@@ -85,7 +89,7 @@ def main():
             continue
 
         code, output = run(f"xlen{width}-lint", [
-            "verilator", "--lint-only", "--language", "1364-2005", "-Wall",
+            "verilator", *lint_options, "--lint-only", "--language", "1364-2005", "-Wall",
             "--top-module", "alu", f"-GXLEN={width}", "-Irtl/core", "rtl/core/alu.v",
         ])
         if code or output.strip():
