@@ -38,3 +38,37 @@ Operation encodings (`alu_op`, four bits):
 
 Codes 11–15 return zero. RV64 word mode also returns zero for operations other than
 ADD, SUB, SLL, SRL and SRA; the decoder must not request those combinations.
+
+## Immediate generator — module name: imm_gen
+
+The immediate generator extracts an instruction's immediate value.
+It is combinational and has no clock or reset.
+
+Parameter:
+- XLEN: supported values are 32 and 64.
+
+| Port | Direction | Width | Meaning |
+|---|---|---|---|
+| instr | Input | 32 | Complete instruction |
+| imm | Output | XLEN | Extracted and sign-extended immediate |
+
+The instruction opcode, instr[6:0], selects the immediate format.
+
+Supported formats: I, S, B, U and J.
+
+B-format and J-format outputs include the implicit zero lowest bit,
+so they represent byte offsets.
+
+U-format places twelve zeros below the encoded immediate, then
+sign-extends that 32-bit value when XLEN is 64.
+
+RV64 OP-IMM-32 instructions use I-format when XLEN is 64.
+
+Unhandled opcodes produce zero. Instruction legality is checked
+by the decoder.
+
+The output is the immediate value or offset. Address calculations
+are performed by other blocks.
+
+Shift instructions return the complete I-format field, including function bits.
+The ALU selects the low five or six bits for its shift amount.
