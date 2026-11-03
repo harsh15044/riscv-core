@@ -95,3 +95,48 @@ Instruction legality remains the decoder's responsibility.
 `branch_target` is computed regardless of `branch_taken`; the core selects whether
 to use it. The offset already includes the B-format low zero bit and must not be
 shifted again. This unit does not implement JALR bit clearing or address validation.
+
+## Register file — module name: regfile
+
+The register file holds 32 registers, x0 through x31, each XLEN bits wide.
+It has two independent combinational read ports and one write port updated
+on the rising edge of `clk`.
+
+Parameter:
+
+| Parameter | Default | Supported values | Meaning |
+|---|---|---|---|
+| XLEN | 32 | 32, 64 | Register and data width |
+
+| Port | Direction | Width | Meaning |
+|---|---|---|---|
+| clk | Input | 1 | Clock; writes and reset occur on the rising edge |
+| rst | Input | 1 | Synchronous, active-high reset |
+| we | Input | 1 | Write enable for a valid register write |
+| waddr | Input | 5 | Destination register number, 0–31 |
+| wdata | Input | XLEN | Value to write |
+| raddr1 | Input | 5 | First source register number, 0–31 |
+| raddr2 | Input | 5 | Second source register number, 0–31 |
+| rdata1 | Output | XLEN | Value selected by raddr1 |
+| rdata2 | Output | XLEN | Value selected by raddr2 |
+
+### Reset and writes
+
+On a rising clock edge, `rst = 1` clears all stored registers to zero and
+takes priority over a write. Otherwise, `we = 1` and `waddr != 0` write
+`wdata` into the selected register. All other stored values are preserved.
+
+x0 always reads zero, and writes to x0 are ignored.
+Stored register contents before the first reset edge are unspecified.
+
+### Reads
+
+Reads do not wait for a clock edge. Each read port independently returns
+zero for address x0, or the stored value of the addressed register otherwise.
+
+A read of the register being written returns its old stored value before
+the write edge and the updated value after that edge.
+
+Since reset is synchronous, stored read values clear on the next rising
+clock edge, rather than immediately when `rst` is asserted; x0 remains zero
+throughout.

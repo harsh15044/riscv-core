@@ -100,3 +100,37 @@ The runner checks both widths, requires complete zero-failure summaries and clea
 and saves logs, source hashes and `results.json` in `build/branch_unit/`. Newer Verilator
 success statistics are suppressed when the tool supports that option; warnings remain fatal.
 Windows uses Ubuntu WSL automatically, as with the other unit runners.
+
+## Register file
+
+### Results
+
+| XLEN | Paired-read checks | Mismatches | RTL lint |
+|---|---:|---:|---|
+| 32 | 20,720 | 0 | Clean |
+| 64 | 26,672 | 0 | Clean |
+
+All **47,392 checks** passed; each checks both read outputs against an independent storage model.
+Coverage includes all 1,024 read-address pairs in eight state sweeps, every data bit at every writable
+register with walking ones/zeros, x0, disabled writes, overwrites and preservation of other registers.
+Reads are checked before the rising edge, after it and after the falling edge. Reset cases cover
+write priority, held reset and pulses between edges. Each width also runs 2,000 mixed transactions
+with xorshift32 seed **0x51a7e123**.
+
+Temporary faulty copies with asynchronous reset, ignored write enable, incorrect reset priority,
+RV64 data truncation or write-port bypass were rejected. The runner also rejects missing result
+summaries and lint warnings, and removes stale success results before running.
+The only RTL cleanup was a final newline; no functional changes were needed.
+Tools: native macOS Python **3.11.7**, Icarus/vvp **13.0**, Verilator **5.054**.
+These results cover the Phase 1 register file; processor integration and FPGA testing remain pending.
+
+### How to reproduce
+
+```sh
+python3 scripts/test_regfile.py
+```
+
+On Windows, use `python scripts/test_regfile.py`; the runner invokes Ubuntu WSL automatically.
+This session verified native macOS execution, including execution from another working directory
+with only the RTL, testbench and runner present. Logs, source hashes and `results.json` are saved
+in `build/regfile/`. Both widths must pass simulation and strict RTL lint for a successful exit.
