@@ -173,3 +173,40 @@ python scripts/test_decoder.py
 Windows invokes Ubuntu WSL automatically. On Linux/macOS, use `python3 scripts/test_decoder.py`
 with Icarus and Verilator installed. The runner requires complete zero-failure summaries and clean
 strict lint at both widths. Logs, source hashes and `results.json` are saved in `build/decoder/`.
+
+## Load/store alignment
+
+### Results
+
+| XLEN | Checks | Mismatches | RTL lint |
+|---|---:|---:|---|
+| 32 | 7,184 | 0 | Clean |
+| 64 | 20,504 | 0 | Clean |
+
+All **27,688 checks** passed. Every check compares store data, byte enables, load data and the error
+flag. A test memory word also checks the resulting store bytes and preservation of neighbours.
+Expected results use literal examples and a byte-by-byte reference, independently of the RTL shifts.
+
+Coverage includes every size/lane/request combination, both extension settings, eight data patterns,
+walking ones/zeros across every data bit, and all 256 byte values in every lane. Directed cases check
+RV64 upper-word stores, LW/LWU extension and full-width LD/SD. Misaligned accesses, RV32 doubleword
+requests and conflicting read/write enables produce zero outputs with an error; idle clears it.
+
+Standalone execution passed. Nine faulty RTL copies were rejected, covering lane shifts, byte/word
+sign-extension, store masks/data, alignment, RV32 size rejection, conflicting requests and stale errors.
+Missing result summaries and lint warnings were rejected too. Tools: Icarus Verilog/vvp **12.0** and
+Verilator **5.020**, using Ubuntu WSL2. The existing **124,101** module checks and strict lint also pass.
+These results cover formatting/alignment only; full-address checks, MMIO permissions, bus gating,
+sticky error state and processor/FPGA execution remain integration work.
+
+### How to reproduce
+
+From PowerShell at the project root:
+
+```powershell
+python scripts/test_lsu_align.py
+```
+
+Windows invokes Ubuntu WSL automatically. On Linux/macOS, use `python3 scripts/test_lsu_align.py`
+with Icarus and Verilator installed. Both widths must finish with the expected zero-failure counts
+and clean strict lint. Logs, source hashes and `results.json` are saved in `build/lsu_align/`.

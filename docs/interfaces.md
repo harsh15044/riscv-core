@@ -206,3 +206,52 @@ Those depend on the computed address and belong to later load/store and memory i
 
 Encoding reference: [RISC-V RV32I](https://docs.riscv.org/reference/isa/unpriv/rv32.html)
 and [RV64I](https://docs.riscv.org/reference/isa/unpriv/rv64.html).
+
+## Load/store alignment — module name: lsu_align
+
+The alignment block positions store bytes and extracts/extends load bytes.
+It is combinational, with no clock or reset. Parameter `XLEN` is 32 or 64, default 32.
+Let `B = XLEN/8`, the number of byte lanes in one memory bus word.
+
+| Port | Direction | Width | Meaning |
+|---|---|---|---|
+| addr_low | Input | 2 in RV32, 3 in RV64 | Lowest effective-address bits; starting byte lane |
+| mem_read, mem_write | Input | 1 each | Load or store request |
+| mem_size | Input | 2 | Existing byte/halfword/word/doubleword encoding, 0/1/2/3 |
+| mem_unsigned | Input | 1 | Zero-extend a load; otherwise sign-extend |
+| store_data | Input | XLEN | Original rs2 value, before lane positioning |
+| mem_rdata | Input | XLEN | Complete aligned bus word returned by memory/MMIO |
+| store_wdata | Output | XLEN | store_data shifted left by 8 * addr_low |
+| store_mask | Output | B | One write-enable bit per byte lane |
+| load_data | Output | XLEN | Selected bytes extended to the register width |
+| access_error | Output | 1 | Current request has bad alignment, unsupported size or conflicting enables |
+
+Lane 0 is bits [7:0] at the lowest address of the aligned word. For a valid store of N bytes,
+mask bits addr_low through addr_low+N-1 are one. Memory updates only these bytes; unselected
+store_wdata bytes may contain shifted source bits and must be ignored. For example, RV32 SB at
+lane 2 with store_data=0xAA produces store_wdata=0x00AA0000 and store_mask=0100.
+
+Loads shift the selected lane down once, then select 8/16/32/64 bits. Signed subword loads repeat
+the selected value's sign bit; unsigned loads fill upper bits with zero. RV64 LW sign-extends bit 31,
+while LWU zero-extends it. RV32 word loads and RV64 doubleword loads already fill XLEN.
+mem_unsigned is ignored for stores and has no effect on a full-width load. Instruction legality
+remains the decoder's responsibility; this block receives data-size controls, not instruction words.
+
+Natural alignment requires byte/halfword/word/doubleword addresses to be multiples of 1/2/4/8.
+Doubleword accesses are supported only in RV64. For these power-of-two sizes, natural alignment
+and N<=B also keep the access inside one bus word; no cross-word split is performed.
+With neither request asserted, every output is zero. A valid load has zero store outputs; a valid
+store has zero load_data. Unsupported sizes, misalignment or simultaneous load/store requests
+produce zero data/mask outputs and access_error=1. The error clears when the inputs change to an
+idle or valid request; it is not a sticky register.
+
+The core connects decoder controls, ALU address low bits and register-file rs2; memory supplies
+the whole aligned read word. Keep the full address in the core/memory decoder for unsigned
+full-XLEN region and boundary checks. DMEM/MMIO must use the same byte-lane convention and must
+not pre-extract read data. Address-region validity and device permissions are outside this block.
+
+The core must suppress bus requests when access_error or a region/device check fails, and qualify
+all effects/diagnostics with instruction validity. It maintains a sticky access-error diagnostic
+cleared by reset. Under the supported-access policy, a failed load writes zero to rd (unless x0),
+while a failed store has no memory/MMIO effect. This is deterministic recovery, not an architectural
+trap implementation. Those core/memory behaviors are not established by a standalone formatter test.
