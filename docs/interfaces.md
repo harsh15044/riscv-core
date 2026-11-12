@@ -327,3 +327,74 @@ transfer sizes/alignment, regions/device permissions and instruction validity be
 record diagnostics. A valid stored zero and an invalid-read fallback can both return zero; the value
 itself never indicates whether the access was valid. IMEM NOP fallback likewise does not replace
 fetch-error reporting. No architectural traps or MMIO behavior are implemented by these modules.
+
+## Single-cycle core — module name: core_single
+
+The core connects the existing decoder, register file, immediate generator, ALU, branch unit and
+load/store alignment block. One running instruction finishes at each rising clock edge. Memories
+and I/O remain outside the core. Parameters: XLEN=32/64 (default 32), XLEN-wide RESET_PC=0 and
+TOHOST_ADDR=0x10000010. Reset PC must be four-byte aligned; TOHOST must be word aligned. The wrapper
+must validate its full memory map and reset location before running.
+
+| Port | Direction | Width | Meaning |
+|---|---|---|---|
+| clk, rst | Input | 1 each | Clock; synchronous active-high reset |
+| imem_addr | Output | XLEN | Current instruction byte address |
+| imem_instr | Input | 32 | Instruction returned by external memory |
+| imem_access_ok | Input | 1 | Wrapper permits this fetch, using the full address |
+| dmem_valid | Output | 1 | Data request, already qualified for running/legal/aligned execution |
+| dmem_write | Output | 1 | Request direction: one for store, zero for load |
+| dmem_addr | Output | XLEN | Original effective byte address |
+| dmem_size | Output | 2 | Existing transfer-size encoding |
+| dmem_wdata | Output | XLEN | Lane-positioned store data |
+| dmem_wmask | Output | XLEN/8 | Store byte enables |
+| dmem_rdata | Input | XLEN | Complete aligned read word |
+| dmem_access_ok | Input | 1 | Wrapper permits address, complete transfer and device operation |
+| completion_pending | Output | 1 | Always zero in the single-cycle core |
+| completed | Output | 1 | Completion latched until reset |
+| completion_reason | Output | 2 | NONE=0, TOHOST=1, ECALL=2, EBREAK=3 |
+| completion_status | Output | 32 | TOHOST status, zero for ECALL/EBREAK |
+| illegal_seen, access_error | Output | 1 each | Sticky diagnostics, cleared by reset |
+
+There is no ready/stall handshake: instruction, permission and read-data replies settle within the
+cycle. The wrapper must accept memory/MMIO effects only on the rising edge with dmem_valid and
+dmem_access_ok asserted (and dmem_write for stores). Request fields without dmem_valid are not
+operations. Addresses/size/direction remain combinational; they need not be zero while inactive.
+Permission/read-word logic must not depend on a completed side effect or on the current load result.
+The core does not gate dmem_valid with dmem_access_ok, avoiding a request/reply feedback loop.
+
+The wrapper checks full unsigned regions, end-of-transfer bounds and device permissions; it must
+not discard RV64 upper address bits. The core checks fetch alignment and uses lsu_align for data
+alignment/size. Bad fetches execute a substituted NOP; illegal instructions have no effects. A failed
+load writes zero to rd unless x0, while failed stores never become accepted stores. These errors set
+their sticky diagnostic but do not trap or halt. Normal tests must reject unexpected diagnostics.
+
+Reset clears PC to RESET_PC, registers, diagnostics, completion and retirement state. It does not
+reload external memories. Taken branches/JAL use PC+imm; JALR clears bit zero of rs1+imm. All jumps
+write PC+4 through the common execution result. Ordinary instructions use PC+4 as their successor.
+
+An accepted aligned SW with nonzero low 32-bit source data to TOHOST_ADDR completes at retirement.
+Value 1 reports PASS; odd values above 1 identify failures; other nonzero values are protocol errors.
+Zero stores continue. ECALL/EBREAK complete with HALTED semantics; verify program results separately.
+Completion records the final instruction exactly once and suppresses all following effects until
+reset. PC advances to that final instruction's recorded next_pc and then holds.
+
+### Registered instruction record
+
+| Output | Width | Meaning |
+|---|---|---|
+| retire_valid | 1 | One finished instruction at the latest rising edge |
+| retire_order | 64 | Instruction number, starting at zero after reset |
+| retire_pc, retire_next_pc | XLEN each | Instruction address and architectural successor |
+| retire_instr | 32 | Executed instruction, including substituted NOP on a bad fetch |
+| retire_rd_we, retire_rd, retire_rd_value | 1 / 5 / XLEN | Actual nonzero-register write |
+| retire_mem_we, retire_mem_addr | 1 / XLEN | Accepted store and its original byte address |
+| retire_mem_size, retire_mem_mask | 2 / XLEN/8 | Store size and lane mask |
+| retire_mem_data | XLEN | Original low store-size bytes, not lane-positioned data |
+| retire_halt_reason | 2 | Completion reason for this instruction, zero otherwise |
+
+Unused record fields are zero; x0 is never reported as a write. Loads are represented by their
+register write, with store fields zero. The completing instruction has retire_valid and completed
+registered on the same edge. Sample the record on the following falling edge after clocked updates
+settle. Completed/reset cycles do not retire; their record fields are zero. Full architectural
+reference, pipeline ordering and final SoC/UART checks are separate integration requirements.

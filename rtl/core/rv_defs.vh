@@ -42,4 +42,10 @@ localparam [1:0] MEM_WORD   = 2'd2;
 localparam [1:0] MEM_DOUBLE = 2'd3;
 localparam       WB_EXEC    = 1'b0;
 localparam       WB_MEM     = 1'b1;
+
+//completion reasons shared by the core and its instruction record.
+localparam [1:0] COMPLETE_NONE   = 2'd0;
+localparam [1:0] COMPLETE_TOHOST = 2'd1;
+localparam [1:0] COMPLETE_ECALL  = 2'd2;
+localparam [1:0] COMPLETE_EBREAK = 2'd3;
 /* verilator lint_on UNUSEDPARAM */

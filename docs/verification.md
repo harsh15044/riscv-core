@@ -251,3 +251,48 @@ Windows invokes Ubuntu WSL automatically. On Linux/macOS, use `python3 scripts/t
 with Icarus and Verilator installed. The runner generates the hex fixtures, requires exact complete
 summaries and clean strict lint for both modules in all six configurations, and saves logs, image/
 source hashes and `results.json` in `build/memories/`.
+
+## Single-cycle core
+
+### Results
+
+| Configuration | XLEN | Program runs | Retired instructions | Checks | RTL lint |
+|---|---:|---:|---:|---:|---|
+| Default addresses | 32 | 16 | 159 | 1,725 | Clean |
+| Default addresses | 64 | 16 | 201 | 1,825 | Clean |
+| Relocated reset/TOHOST | 32 | 16 | 159 | 1,725 | Clean |
+| Reset/TOHOST above 4 GiB | 64 | 16 | 222 | 1,867 | Clean |
+
+All **64 directed runs**, **741 instruction records** and **7,142 checks** matched their expected
+results. The core uses the existing datapath blocks and real instruction/data memories. Fixtures
+are machine words built in the Verilog testbench, with supplied expected results rather than an ISA
+interpreter. Checks cover requests before the edge, every retirement field, final registers and
+all data-memory words. Records are sampled at the following falling edge.
+
+Programs cover base arithmetic, RV64 shifts/W operations, all branch conditions taken/not taken,
+JAL/JALR links and bit clearing, wrong-path halt/store suppression, all byte lanes, signed/unsigned
+loads and wider stores. Negative cases check illegal instructions, bad fetches, misalignment,
+denied nonzero load data, unmapped/high-address accesses and sticky diagnostics.
+
+Completion tests check ECALL/EBREAK, zero/PASS/FAIL/protocol-error TOHOST statuses, wrong addresses,
+wrong sizes and denied TOHOST stores. The final record and completion coincide, with no following
+requests or retirements. Reset clears registers/flags/order at the rising edge. A reset-only rerun
+increments stored memory from 0 to 1, then 1 to 2 without reloading either image.
+
+Standalone execution passed. Sixteen faulty core copies, a missing-summary run and a lint-warning
+copy were rejected; stale success results were removed. Icarus Verilog/vvp **12.0**, Verilator
+**5.020**, Ubuntu WSL2. The previous **459,799** module checks and strict lint also pass.
+These are directed integration checks. Full SoC/MMIO/UART behavior, compiler-built programs,
+independent architectural-reference coverage, synthesis and FPGA operation remain pending.
+
+### How to reproduce
+
+From PowerShell at the project root:
+
+```powershell
+python scripts/test_core_single.py
+```
+
+Windows invokes Ubuntu WSL automatically. On Linux/macOS, use `python3 scripts/test_core_single.py`
+with Icarus and Verilator installed. All four configurations must match the full expected summaries
+and pass strict lint. Logs, source hashes and `results.json` are saved in `build/core_single/`.
