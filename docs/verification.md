@@ -134,3 +134,42 @@ On Windows, use `python scripts/test_regfile.py`; the runner invokes Ubuntu WSL 
 This session verified native macOS execution, including execution from another working directory
 with only the RTL, testbench and runner present. Logs, source hashes and `results.json` are saved
 in `build/regfile/`. Both widths must pass simulation and strict RTL lint for a successful exit.
+
+## Decoder
+
+### Results
+
+| XLEN | Control checks | Mismatches | RTL lint |
+|---|---:|---:|---|
+| 32 | 24,241 | 0 | Clean |
+| 64 | 24,241 | 0 | Clean |
+
+All **48,482 checks** passed. Each compares every decoder output, including inactive defaults.
+The testbench covers 52 named instructions with register/immediate variations, all OP/OP-32
+function combinations, every 12-bit shift field, all function selections for memory/branch/
+immediate groups, and every unhandled opcode. The 52 fixture mnemonics were independently
+checked with GNU objdump. RV64-only instructions are accepted only at XLEN=64; M remains unsupported.
+
+SYSTEM tests check all 4,096 immediate fields, changes to each ECALL/EBREAK bit, nonzero register
+fields and unsupported function selections. Only exact ECALL/EBREAK words assert halt.
+Instruction transitions check that writes, memory requests, redirects and halt do not retain old values.
+Temporary faulty copies were rejected for function-field errors, wrong shift widths, wrong load
+writeback, broad halt recognition, missing illegal suppression and a stale halt flag.
+Missing summaries and lint warnings were also rejected; standalone execution passed.
+
+Tools: Icarus Verilog/vvp **12.0** and Verilator **5.020**, using Ubuntu WSL2.
+The existing ALU, immediate, branch and register-file regressions also passed: **75,619 checks**.
+These are unit control checks. Halt retirement ordering, wrong-path suppression, instruction
+execution and FPGA operation remain integration work; a decoded halt does not establish program PASS.
+
+### How to reproduce
+
+From PowerShell at the project root:
+
+```powershell
+python scripts/test_decoder.py
+```
+
+Windows invokes Ubuntu WSL automatically. On Linux/macOS, use `python3 scripts/test_decoder.py`
+with Icarus and Verilator installed. The runner requires complete zero-failure summaries and clean
+strict lint at both widths. Logs, source hashes and `results.json` are saved in `build/decoder/`.

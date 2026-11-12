@@ -140,3 +140,69 @@ the write edge and the updated value after that edge.
 Since reset is synchronous, stored read values clear on the next rising
 clock edge, rather than immediately when `rst` is asserted; x0 remains zero
 throughout.
+
+## Decoder — module name: decoder
+
+The decoder translates a 32-bit instruction into controls for the datapath.
+It is combinational and has no clock or reset. Parameter `XLEN` is 32 or 64, default 32.
+
+| Port | Direction | Width | Meaning |
+|---|---|---|---|
+| instr | Input | 32 | Complete instruction |
+| reg_write | Output | 1 | Instruction writes a destination register |
+| uses_rs1, uses_rs2 | Output | 1 each | Instruction reads the corresponding source register |
+| alu_a_sel | Output | 2 | First ALU operand: rs1 = 0, PC = 1, zero = 2 |
+| alu_b_sel | Output | 1 | Second ALU operand: rs2 = 0, immediate = 1 |
+| alu_op | Output | 4 | Existing ALU operation encoding |
+| is_word | Output | 1 | RV64 32-bit ALU operation with sign-extended result |
+| mem_read, mem_write | Output | 1 each | Load or store request |
+| mem_size | Output | 2 | Byte = 0, halfword = 1, word = 2, doubleword = 3 |
+| mem_unsigned | Output | 1 | Zero-extend a load instead of sign-extending |
+| branch, jal, jalr | Output | 1 each | Conditional branch, PC-relative jump or register jump |
+| wb_sel | Output | 1 | Writeback source: execution result = 0, loaded data = 1 |
+| is_muldiv | Output | 1 | Always zero in this base-I implementation |
+| halt | Output | 1 | Exact ECALL or EBREAK instruction |
+| illegal | Output | 1 | Unsupported or invalid instruction encoding |
+
+`rv_defs.vh` names these selections as `ALU_A_RS1/PC/ZERO`, `ALU_B_RS2/IMM`,
+`MEM_BYTE/HALF/WORD/DOUBLE` and `WB_EXEC/MEM`.
+The decoder supports the planned RV32I instructions and RV64I additions. M instructions,
+CSRs, FENCE.I and other unsupported encodings set `illegal`. Reserved function fields are
+checked, including five-bit RV32/word shifts and six-bit normal RV64 shifts.
+FENCE (MISC-MEM funct3 = 000) is a no-op; its ordering fields, rs1 and rd are ignored.
+
+Source-use flags describe instruction operands even when their register number is x0.
+Similarly, `reg_write` remains asserted for a legal result-producing instruction with rd=x0;
+the register file discards that write. Address fields come directly from the instruction.
+Stores read both sources, branches compare both, and immediate arithmetic reads only rs1.
+LUI uses zero/immediate/PASS_B; AUIPC uses PC/immediate/ADD. Branches and JAL select
+PC/immediate/ADD; JALR and load/store addresses select rs1/immediate/ADD.
+The branch unit performs comparisons separately. The core selects PC+4 as the execution
+result for JAL/JALR before writeback; no third writeback source is needed.
+`is_word` applies to RV64 ALU W instructions, not LW/LWU or SW.
+`mem_unsigned` is zero except for LBU/LHU/LWU.
+
+### Halt and illegal instructions
+
+Only `0x00000073` (ECALL) and `0x00100073` (EBREAK) assert `halt`.
+They have `illegal = 0` and no register write, memory request, redirect or source-register use.
+Here they mean a project halt request; architectural traps, privilege transitions and system calls
+are not implemented. `halt` is a decoded control, not a completion pulse or a simulation `$finish`.
+
+During core integration, only a valid, surviving halt may stop execution. A single-cycle core
+completes when that instruction retires. A pipelined core must preserve older instructions,
+discard younger ones and complete when the halt retires; a wrong-path halt must do nothing.
+ECALL/EBREAK alone indicate HALTED, not a passing program. Program results still need checking.
+These execution-order requirements are not verified by the standalone decoder tests.
+
+For an illegal encoding, every other output is reset to its inactive default: all enables/flags
+zero, ALU A = rs1, ALU B = rs2, ALU operation = ADD, memory size = byte and writeback = execution.
+These selector defaults have no architectural effect because all effect enables are off.
+FENCE and halt instructions use the same defaults, with only `halt` asserted for ECALL/EBREAK.
+The core should advance past an illegal instruction as a no-op and qualify its diagnostic with
+instruction validity; squashed instructions must not publish an illegal diagnostic.
+The flag does not request a trap or halt, and does not report misaligned/unmapped data accesses.
+Those depend on the computed address and belong to later load/store and memory integration.
+
+Encoding reference: [RISC-V RV32I](https://docs.riscv.org/reference/isa/unpriv/rv32.html)
+and [RV64I](https://docs.riscv.org/reference/isa/unpriv/rv64.html).
