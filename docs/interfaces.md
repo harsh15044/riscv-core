@@ -255,3 +255,75 @@ all effects/diagnostics with instruction validity. It maintains a sticky access-
 cleared by reset. Under the supported-access policy, a failed load writes zero to rd (unless x0),
 while a failed store has no memory/MMIO effect. This is deterministic recovery, not an architectural
 trap implementation. Those core/memory behaviors are not established by a standalone formatter test.
+
+## Instruction memory — module name: imem
+
+Instruction memory receives a byte address and returns one 32-bit instruction without waiting for a
+clock edge. Instructions remain 32 bits wide in both RV32 and RV64.
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| XLEN | 32 | Address width, 32 or 64 |
+| BASE_ADDR | 0 | XLEN-wide start address |
+| DEPTH | 4096 | Number of 32-bit words; default capacity 16 KiB |
+| INIT | "" | Optional hex image loaded once with readmemh |
+
+| Port | Direction | Width | Meaning |
+|---|---|---|---|
+| addr | Input | XLEN | Full instruction byte address |
+| instr | Output | 32 | Instruction word, or NOP for an invalid fetch address |
+
+The module subtracts BASE_ADDR and selects word `(addr - BASE_ADDR)/4`. It checks the full unsigned
+address range before narrowing the array index. Out-of-range or non-4-byte-aligned addresses return
+NOP (0x00000013). There is no clock, write port or reset input.
+
+## Data memory — module name: dmem
+
+Data memory receives a byte address and returns the complete aligned XLEN-wide word containing it.
+Reads do not wait for a clock. Byte-enabled writes occur only on the rising edge.
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| XLEN | 32 | Address/data width, 32 or 64 |
+| BASE_ADDR | 0x00010000 | XLEN-wide start address |
+| DEPTH | 16384/(XLEN/8) | Number of bus words; default capacity 16 KiB |
+| INIT | "" | Optional hex image loaded once with readmemh |
+
+| Port | Direction | Width | Meaning |
+|---|---|---|---|
+| clk | Input | 1 | Rising-edge write clock |
+| addr | Input | XLEN | Full data byte address |
+| we | Input | 1 | Accepted store enable, supplied by the core |
+| wdata | Input | XLEN | Lane-positioned store data from lsu_align |
+| wmask | Input | XLEN/8 | One write enable per byte lane |
+| rdata | Output | XLEN | Complete aligned read word; zero outside the memory region |
+
+Let B=XLEN/8. The module selects word `(addr - BASE_ADDR)/B` after a full unsigned range check.
+Every address in that word returns the same full word. For example, RV64 addresses 0x10000 through
+0x10007 select the first word; lsu_align uses the low address bits to select load bytes. DMEM does
+not extract loads or shift stores again. Mask bit 0 selects bits [7:0] at the word's lowest address.
+
+On a rising edge with we=1 and an in-range address, only bytes with wmask=1 change; other bytes and
+words survive. Zero mask or we=0 changes nothing. Reads of the word being written show old contents
+before the edge and new contents after the clocked update settles. Out-of-range writes are ignored.
+Transfer alignment and mask/address consistency remain lsu_align/core responsibilities.
+
+### Memory configuration, initialization and errors
+
+Both memories require positive DEPTH, XLEN=32/64, a bus-word-aligned BASE_ADDR and a region that fits
+inside the address space without wrapping. IMEM base alignment is four bytes; DMEM alignment is B.
+Non-power-of-two depths are supported. Verify these constraints when choosing parameters; the unit
+runner/harness checks them, and a system build must also check region overlap before integration.
+
+Hex files contain one complete word per entry: 8 hex digits for IMEM/RV32 DMEM, 16 for RV64 DMEM.
+Entry zero belongs at BASE_ADDR; entries are not indexed by absolute CPU addresses. INIT="" performs
+no automatic clear or load, so unwritten/uninitialized contents are unspecified. The simulation
+harness may initialize arrays once for a new image. CPU reset does not reload or erase memory.
+These FPGA RAM/ROM contents are not persistent storage across loss of power; reconfiguration can
+load the initial image again.
+
+There is no error output from these storage modules. The core must separately check valid fetches,
+transfer sizes/alignment, regions/device permissions and instruction validity before effects, and
+record diagnostics. A valid stored zero and an invalid-read fallback can both return zero; the value
+itself never indicates whether the access was valid. IMEM NOP fallback likewise does not replace
+fetch-error reporting. No architectural traps or MMIO behavior are implemented by these modules.

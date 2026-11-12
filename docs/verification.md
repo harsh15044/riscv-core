@@ -210,3 +210,44 @@ python scripts/test_lsu_align.py
 Windows invokes Ubuntu WSL automatically. On Linux/macOS, use `python3 scripts/test_lsu_align.py`
 with Icarus and Verilator installed. Both widths must finish with the expected zero-failure counts
 and clean strict lint. Logs, source hashes and `results.json` are saved in `build/lsu_align/`.
+
+## Instruction and data memories
+
+### Results
+
+| Configuration | XLEN | IMEM/DMEM words | Checks | Mismatches | RTL lint |
+|---|---:|---|---:|---:|---|
+| Small, relocated | 32 | 5 / 5 | 1,629 | 0 | Clean |
+| Small, above 4 GiB | 64 | 5 / 5 | 37,745 | 0 | Clean |
+| Single word, top of address space | 32 | 1 / 1 | 1,533 | 0 | Clean |
+| Single word, top of address space | 64 | 1 / 1 | 37,585 | 0 | Clean |
+| Default 16 KiB each | 32 | 4,096 / 4,096 | 99,813 | 0 | Clean |
+| Default 16 KiB each | 64 | 4,096 / 2,048 | 129,705 | 0 | Clean |
+
+All **308,010 checks** passed. Tests use full byte addresses and check every initialized word,
+misaligned instruction fetches, every address bit, region boundaries and invalid-address fallbacks.
+DMEM tests cover all 16/256 byte masks at every lane of selected words, disabled writes, every data
+bit and preservation of other bytes/words. Reads are checked before a rising edge, after it and
+after the falling edge with changed write inputs. INIT="" RAM is written through its public port;
+idle clock edges retain the new data. Instruction contents survive data-memory writes.
+
+Standalone execution passed. Twenty-four negative cases were rejected: faulty RTL/image handling,
+bad parameter configurations, missing summaries and lint warnings. The runner rejects unexpected
+simulation warnings/errors and removes stale success results. Icarus's compile-time array-sensitivity
+messages remain in logs; strict RTL lint is clean without new exemptions.
+Tools: Icarus Verilog/vvp **12.0**, Verilator **5.020**, using Ubuntu WSL2.
+The previous **151,789** unit checks and strict lint also pass. CPU execution, combined memory-map/
+MMIO checks, reset-only program reruns, synthesis and FPGA operation remain integration work.
+
+### How to reproduce
+
+From PowerShell at the project root:
+
+```powershell
+python scripts/test_memories.py
+```
+
+Windows invokes Ubuntu WSL automatically. On Linux/macOS, use `python3 scripts/test_memories.py`
+with Icarus and Verilator installed. The runner generates the hex fixtures, requires exact complete
+summaries and clean strict lint for both modules in all six configurations, and saves logs, image/
+source hashes and `results.json` in `build/memories/`.
