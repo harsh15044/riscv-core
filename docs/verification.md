@@ -296,3 +296,79 @@ python scripts/test_core_single.py
 Windows invokes Ubuntu WSL automatically. On Linux/macOS, use `python3 scripts/test_core_single.py`
 with Icarus and Verilator installed. All four configurations must match the full expected summaries
 and pass strict lint. Logs, source hashes and `results.json` are saved in `build/core_single/`.
+
+## Image-driven CPU simulation
+
+`sim/tb/tb_cpu.v` connects `core_single` directly to the instruction/data memories and behavioural
+memory-mapped devices. It does not instantiate a separate system wrapper. `scripts/test_cpu.py`
+first runs the existing directed core suite and strict core lint, then checks image-driven programs.
+
+Run from the project root:
+
+```sh
+python3 -B scripts/test_cpu.py
+```
+
+On Windows, use `python -B scripts/test_cpu.py`; the runner invokes Ubuntu WSL automatically.
+No additional Python packages or compiler are needed for these machine-code fixtures.
+
+The four configurations use XLEN=32/64 with default or relocated full-width memory maps; the
+relocated RV64 instruction, data and device regions are above 4 GiB. Each configuration runs nine
+programs, with the reset-retention program executed twice: **40 image runs and 674 retirement
+records** overall. These supplement the existing **64 directed runs, 741 records and 7,142 checks**.
+Every image-driven retirement field, all 32 final registers, all nonzero RAM words, the LED value,
+UART bytes and accepted-store count must match explicit fixture expectations. RAM is initialized
+to zero, and every word is checked for unknown values before the sparse final dump.
+
+Programs check a loop summing 1 through 10, loads/stores and signed byte extension, x0, AUIPC,
+JAL links and wrong-path halt suppression; UART byte/word writes, device reads and RV64 upper-lane
+packing; zero/PASS/FAIL/protocol-error TOHOST values; ECALL/EBREAK; denied MMIO operations,
+busy UART rejection, RAM boundaries and misalignment. A supplied data image starts at 7; two runs
+with CPU reset alone leave 8 then 9 in RAM. The harness checks three quiet cycles after completion.
+
+The runner also requires **36 invalid runs** to fail: timeouts, unapproved diagnostics/completions,
+missing/unreadable instruction images, overlapping regions, unaligned device bases and wrapping RAM.
+Sixteen modified success outputs with missing summaries, wrong registers, missing RAM or a missing
+final retirement record must also be rejected. Tool versions: Icarus Verilog/vvp **13.0**, Verilator
+**5.054**, Python **3.11.7**, macOS. Strict core RTL lint passes; Icarus compile-time timescale and
+array-sensitivity advisories are retained in logs. Runtime warnings/errors are rejected.
+
+### Loading another program
+
+The runner leaves compiled testbenches in `build/cpu/`. For example, after running it, load a default-map
+RV64 image with:
+
+```sh
+vvp build/cpu/rv64.vvp +IMEM=/absolute/path/program.hex \
+  +DMEM=/absolute/path/data.hex +TRACE=build/cpu/custom.trace \
+  +VCD=build/cpu/custom.vcd +MAX_CYCLES=10000
+```
+
+Hex instruction entries are 32 bits; data entries are XLEN bits. Indices are relative to their
+memory base, with little-endian bytes inside each entry. Use complete padded images to avoid
+short-image warnings: 4096 instruction entries and 4096/2048 data entries for RV32/RV64.
+`+DMEM` is optional; absent data starts at zero. Images are loaded once, never during CPU reset.
+
+| Option | Behavior / default |
+|---|---|
+| `+IMEM=file` | Required instruction image |
+| `+DMEM=file` | Optional data image |
+| `+TRACE=file` | Retirement fields with a leading decimal run identifier; other fields hexadecimal |
+| `+VCD=file` | Optional waveform output |
+| `+MAX_CYCLES=N` | Execution limit per reset run; default 10000 |
+| `+RUNS=N` | Repeat using reset alone; default 1 |
+| `+SWITCHES=N` | Fixed four-bit switch input; default 0 |
+| `+UART_BUSY=0/1` | Fixed functional UART status; default 0 |
+| `+EXPECT_REASON=N` | Expected completion: TOHOST=1, ECALL=2, EBREAK=3; default 1 |
+| `+EXPECT_STATUS=hex` | Expected TOHOST status; default 1. Use zero with ECALL/EBREAK |
+| `+EXPECT_ERROR=0/1`, `+EXPECT_ILLEGAL=0/1` | Expected final sticky diagnostics; default zero |
+
+`CPU_OUTCOME` distinguishes PASS, FAIL, PROTOCOL_ERROR and HALTED. Unexpected completion/diagnostics
+and timeouts exit unsuccessfully. A deliberately expected failure or halt is classified accordingly;
+it is not relabelled as a software PASS. For custom images, inspect/compare the architectural state
+and trace as well as completion; only the supplied fixtures have automatic golden-state comparison.
+
+The UART model logs accepted bytes immediately and has no serial transmission delay. It is not a
+physical UART waveform/drain check. This suite exercises the single-cycle base-I CPU, not a pipeline
+or M extension. Compiler-built programs, independent architectural-reference results, final
+synthesizable system/UART integration, synthesis and FPGA operation remain pending.
