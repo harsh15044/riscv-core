@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile, simulate and strictly lint the register file at both supported widths."""
+"""Compile, simulate and strictly lint the register file for both widths and bypass settings."""
 import hashlib
 import json
 import os
@@ -12,7 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "build" / "regfile"
 SOURCES = ("rtl/core/regfile.v", "sim/tb/tb_regfile.v",
            "scripts/test_regfile.py")
-EXPECTED_CHECKS = {32: 20720, 64: 26672}
+EXPECTED_CHECKS = {32: 20741, 64: 26693}
+BYPASS_SETTINGS = (0, 1)
 
 
 def main():
@@ -56,28 +57,34 @@ def main():
 
         results = []
         for width in (32, 64):
-            image = f"build/regfile/tb_regfile{width}.vvp"
-            run(f"xlen{width}-compile", [
-                "iverilog", "-g2005", "-Wall", "-s", "tb_regfile",
-                f"-Ptb_regfile.XLEN={width}", "-o", image,
-                "rtl/core/regfile.v", "sim/tb/tb_regfile.v",
-            ])
-            output = run(f"xlen{width}-simulation", ["vvp", image])
-            matches = re.findall(
-                r"^REGFILE_RESULT XLEN=(\d+) CHECKS=(\d+) PASS=(\d+) FAIL=(\d+)$",
-                output, re.MULTILINE)
-            expected = EXPECTED_CHECKS[width]
-            if (len(matches) != 1 or tuple(map(int, matches[0])) != (width, expected, expected, 0)
-                    or re.search(r"^FAIL\b", output, re.MULTILINE)):
-                raise RuntimeError(f"XLEN={width}: failed or incomplete simulation\n{output}")
-            lint = run(f"xlen{width}-lint", [
-                "verilator", *lint_options, "--lint-only", "--language", "1364-2005", "-Wall",
-                "--top-module", "regfile", f"-GXLEN={width}", "rtl/core/regfile.v",
-            ])
-            if lint.strip():
-                raise RuntimeError(f"XLEN={width}: unexpected lint output\n{lint}")
-            results.append({"xlen": width, "passed": expected, "failed": 0, "lint": "PASS"})
-            print(f"PASS regfile XLEN={width}: {expected} checks, lint clean", flush=True)
+            for bypass in BYPASS_SETTINGS:
+                name = f"xlen{width}-bypass{bypass}"
+                image = f"build/regfile/tb_regfile{width}_bypass{bypass}.vvp"
+                run(name + "-compile", [
+                    "iverilog", "-g2005", "-Wall", "-s", "tb_regfile",
+                    f"-Ptb_regfile.XLEN={width}", f"-Ptb_regfile.WB_BYPASS={bypass}",
+                    "-o", image, "rtl/core/regfile.v", "sim/tb/tb_regfile.v",
+                ])
+                output = run(name + "-simulation", ["vvp", image])
+                matches = re.findall(
+                    r"^REGFILE_RESULT XLEN=(\d+) WB_BYPASS=(\d+) CHECKS=(\d+) PASS=(\d+) FAIL=(\d+)$",
+                    output, re.MULTILINE)
+                expected = EXPECTED_CHECKS[width]
+                if (len(matches) != 1
+                        or tuple(map(int, matches[0])) != (width, bypass, expected, expected, 0)
+                        or re.search(r"^FAIL\b", output, re.MULTILINE)):
+                    raise RuntimeError(f"{name}: failed or incomplete simulation\n{output}")
+                lint = run(name + "-lint", [
+                    "verilator", *lint_options, "--lint-only", "--language", "1364-2005", "-Wall",
+                    "--top-module", "regfile", f"-GXLEN={width}", f"-GWB_BYPASS={bypass}",
+                    "rtl/core/regfile.v",
+                ])
+                if lint.strip():
+                    raise RuntimeError(f"{name}: unexpected lint output\n{lint}")
+                results.append({"xlen": width, "wb_bypass": bypass, "passed": expected,
+                                "failed": 0, "lint": "PASS"})
+                print(f"PASS regfile XLEN={width} WB_BYPASS={bypass}: {expected} checks, lint clean",
+                      flush=True)
 
         summary = {
             "tools": versions, "results": results,

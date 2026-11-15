@@ -78,7 +78,7 @@ module core_single #(
         .wb_sel(wb_sel), .is_muldiv(is_muldiv), .halt(halt), .illegal(decoded_illegal),
         .uses_rs1(uses_rs1), .uses_rs2(uses_rs2)
     );
-    regfile #(.XLEN(XLEN)) regs (
+    regfile #(.XLEN(XLEN), .WB_BYPASS(0)) regs (
         .clk(clk), .rst(rst), .we(rf_we), .waddr(instr[11:7]), .wdata(wb_data),
         .raddr1(uses_rs1 ? instr[19:15] : 5'd0), .raddr2(uses_rs2 ? instr[24:20] : 5'd0),
         .rdata1(rs1), .rdata2(rs2)

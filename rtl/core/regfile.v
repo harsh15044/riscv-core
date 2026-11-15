@@ -1,7 +1,8 @@
 `default_nettype none
 
 module regfile #(
-    parameter integer XLEN = 32
+    parameter integer XLEN = 32,
+    parameter integer WB_BYPASS = 0
 )(
     input wire clk,
     input wire rst,
@@ -37,10 +38,16 @@ module regfile #(
 
         if(raddr1 != 5'd0) begin
             rdata1 = registers[raddr1];
+            if((WB_BYPASS!=0) && !rst && we && waddr==raddr1) begin
+                rdata1 = wdata;
+            end
         end
 
         if(raddr2 != 5'd0) begin
             rdata2 = registers[raddr2];
+            if((WB_BYPASS!=0) && !rst && we && waddr==raddr2) begin
+                rdata2 = wdata;
+            end
         end
 
     end

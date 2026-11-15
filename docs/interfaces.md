@@ -107,6 +107,7 @@ Parameter:
 | Parameter | Default | Supported values | Meaning |
 |---|---|---|---|
 | XLEN | 32 | 32, 64 | Register and data width |
+| WB_BYPASS | 0 | 0, 1 | 1 enables the write bypass described under Reads |
 
 | Port | Direction | Width | Meaning |
 |---|---|---|---|
@@ -134,8 +135,23 @@ Stored register contents before the first reset edge are unspecified.
 Reads do not wait for a clock edge. Each read port independently returns
 zero for address x0, or the stored value of the addressed register otherwise.
 
-A read of the register being written returns its old stored value before
-the write edge and the updated value after that edge.
+With `WB_BYPASS = 0`, a read of the register being written returns its old
+stored value before the write edge and the updated value after that edge.
+
+### Write bypass (`WB_BYPASS = 1`)
+
+Each read port independently returns `wdata` instead of the stored value when
+`rst = 0`, `we = 1`, `waddr != 0` and `waddr` equals that port's read address.
+The two ports are checked separately, so one port can be bypassed while the
+other returns the stored value. Reads of x0 stay zero, and reset, `we = 0`
+and writes to x0 never bypass. Bypassing changes only the values read; the
+stored registers update exactly as without it. After the write edge both
+settings return the same value.
+
+This covers a producer in write-back while its consumer is in decode, which
+the execute-stage forwarding paths cannot reach. `core_pipe` uses 1.
+`core_single` must use 0: with 1, `addi x1,x1,1` would feed its own result
+back to its own input through a combinational loop.
 
 Since reset is synchronous, stored read values clear on the next rising
 clock edge, rather than immediately when `rst` is asserted; x0 remains zero
