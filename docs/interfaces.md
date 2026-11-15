@@ -414,3 +414,120 @@ register write, with store fields zero. The completing instruction has retire_va
 registered on the same edge. Sample the record on the following falling edge after clocked updates
 settle. Completed/reset cycles do not retire; their record fields are zero. Full architectural
 reference, pipeline ordering and final SoC/UART checks are separate integration requirements.
+
+## UART transmitter — module name: uart_tx
+
+Sends one byte at a time on a serial line in 8N1 format: one start bit (0), eight data bits with
+the least significant bit first, one stop bit (1), no parity. The line stays high while idle.
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| CLK_FREQ | 50000000 | Clock frequency in Hz |
+| BAUD | 115200 | Bits per second |
+
+| Port | Direction | Width | Meaning |
+|---|---|---|---|
+| clk, rst | Input | 1 each | Clock; synchronous active-high reset |
+| start | Input | 1 | Request to send `data`; taken only while not busy |
+| data | Input | 8 | Byte to send, sampled on the rising edge that takes the request |
+| busy | Output | 1 | A frame is being sent |
+| tx | Output | 1 | Registered serial line |
+
+Each bit lasts `CYCLES_PER_BIT = (CLK_FREQ + BAUD/2) / BAUD` clock cycles (rounded to the nearest
+cycle): 434 at the defaults, an actual rate of about 115,207 bit/s (+0.006%). Requires
+`CLK_FREQ >= BAUD`.
+
+On a rising edge with `start = 1` and `busy = 0`, the start bit appears on `tx` and `busy` rises.
+After the stop bit has lasted a full bit time, `busy` falls; the frame takes `10 * CYCLES_PER_BIT`
+cycles. The earliest following request is taken on the next edge, so consecutive frames are
+separated by one idle cycle. A `start` while busy is ignored and its data is not stored: the
+module has no queue. The system must not send while busy (software polls the status bit).
+Reset returns `tx` to 1 and `busy` to 0 at once; a frame cut short by reset is lost.
+
+## Memory-mapped I/O — module name: mmio
+
+Holds the device registers of the 64-byte MMIO window and the UART transmitter. The system wrapper
+checks the full address against `MMIO_BASE` and passes only the 6-bit byte offset, so this block
+never sees, or decides on, addresses outside the window.
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| XLEN | 32 | Data width, 32 or 64 |
+| CLK_FREQ, BAUD | 50000000, 115200 | Passed to `uart_tx` |
+
+| Port | Direction | Width | Meaning |
+|---|---|---|---|
+| clk, rst | Input | 1 each | Clock; synchronous active-high reset |
+| valid | Input | 1 | Core data request whose full address is inside the window |
+| write | Input | 1 | One for store, zero for load |
+| offset | Input | 6 | Byte offset from `MMIO_BASE` |
+| size | Input | 2 | Transfer size (0 byte, 1 half, 2 word, 3 double) |
+| wdata | Input | XLEN | Lane-positioned store data, as for data memory |
+| access_ok | Output | 1 | This offset, size and direction are supported now |
+| rdata | Output | XLEN | Complete aligned bus word for the offset |
+| switches_in | Input | 4 | Board switches, asynchronous |
+| leds | Output | 4 | LEDS register |
+| uart_tx, uart_busy | Output | 1 each | Serial line and transmitter busy flag |
+
+| Offset | Slot | Supported accesses |
+|---|---|---|
+| 0x00 | UART_TX | SW or SB sends the low byte, only while not busy; LW reads 0 |
+| 0x04 | UART_STATUS | LW: bit 0 = busy |
+| 0x08 | LEDS | LW; SW stores bits [3:0] |
+| 0x0C | SWITCHES | LW: bits [3:0], after a two-flip-flop synchroniser |
+| 0x10 | TOHOST | SW accepted with no stored state (the core detects completion); LW reads 0 |
+| other | reserved | none |
+
+Every other combination is refused (`access_ok = 0`): halfword and doubleword accesses, misaligned
+offsets, byte accesses other than SB to UART_TX, writes to read-only slots and a UART_TX write
+while busy. `access_ok` depends only on offset, size, direction and the busy flag, never on
+`valid`, so it forms no loop with the core's request. Effects happen on a rising edge with
+`valid`, `write` and `access_ok` all high. The writable slots start at multiples of eight, so on
+both widths their store data is in bits [31:0] of `wdata`; bits above those used are ignored.
+
+`rdata` is the bus word containing the offset, whether or not the access is supported; the wrapper
+uses it only for supported reads. On RV64 it holds two slots: `{slot at +4, slot at +0}` of the
+aligned eight bytes, and the core's load alignment selects the addressed half. Reset clears LEDS,
+the synchroniser and the UART; switch changes become readable two rising edges later.
+
+## System top level — module name: soc_top
+
+Connects the single-cycle core, instruction memory, data memory and the MMIO block, and decides which
+region every address belongs to. The same module is used in simulation and in the FPGA build.
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| XLEN | 32 | 32 or 64 |
+| IMEM_BASE, DMEM_BASE, MMIO_BASE | 0, 0x00010000, 0x10000000 | XLEN-wide region start addresses |
+| RESET_PC | IMEM_BASE | First instruction address |
+| IMEM_BYTES, DMEM_BYTES | 16384 each | Memory capacities |
+| IMEM_INIT, DMEM_INIT | "" | Optional hex images loaded once into the memories |
+| CLK_FREQ, BAUD | 50000000, 115200 | UART timing |
+
+| Port | Direction | Width | Meaning |
+|---|---|---|---|
+| clk, rst | Input | 1 each | Clock; synchronous active-high reset |
+| switches | Input | 4 | Board switches (synchronised inside the MMIO block) |
+| leds | Output | 4 | LEDS register |
+| uart_tx | Output | 1 | Serial output, 8N1 |
+| uart_busy | Output | 1 | A byte is still being sent |
+| completed, completion_reason, completion_status | Output | 1 / 2 / 32 | From the core |
+| illegal_seen, access_error | Output | 1 each | Sticky diagnostics from the core |
+
+Every range check subtracts the region start using one extra address bit and compares the offset
+with the region size, so an address below a region wraps to a large offset and never matches.
+All XLEN address bits take part. An instruction fetch is permitted when it is inside IMEM and
+four-byte aligned. A data access goes to RAM when it is naturally aligned and starts inside DMEM;
+because DMEM is a whole number of bus words, such an access also ends inside it. An address inside
+the 64-byte MMIO window is passed to the MMIO block with its low six bits as the offset, and that
+block decides whether the access is supported. Any other data address is refused: the core then
+records `access_error`, a refused load writes zero and a refused store has no effect. RAM is
+written only for an accepted store inside DMEM. The core's TOHOST address is `MMIO_BASE + 0x10`.
+
+The parameters are checked when the design is built. Misaligned bases or sizes, a reset address
+outside IMEM, a region past the end of the address space or overlapping regions stop elaboration
+with an error naming `soc_top_invalid_memory_map_parameters`.
+
+After completion the core stops, but the UART finishes the byte it is sending; wait for
+`uart_busy = 0` before treating the program's output as complete. The core's instruction record
+outputs are left unconnected here; a testbench reads them inside the core instance (`cpu`).

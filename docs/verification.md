@@ -380,3 +380,122 @@ The UART model logs accepted bytes immediately and has no serial transmission de
 physical UART waveform/drain check. This suite exercises the single-cycle base-I CPU, not a pipeline
 or M extension. Compiler-built programs, independent architectural-reference results, final
 synthesizable system/UART integration, synthesis and FPGA operation remain pending.
+
+## UART transmitter
+
+### Results
+
+| CLK_FREQ | BAUD | Cycles per bit | Cycle checks | Bytes decoded | Mismatches | RTL lint |
+|---:|---:|---:|---:|---:|---:|---|
+| 1 | 1 | 1 | 6,865 | 588 | 0 | Clean |
+| 2 | 1 | 2 | 9,456 | 435 | 0 | Clean |
+| 3 | 1 | 3 | 12,045 | 379 | 0 | Clean |
+| 80 | 10 | 8 | 24,973 | 302 | 0 | Clean |
+| 50,000,000 | 115,200 | 434 | 1,129,345 | 259 | 0 | Clean |
+| 100,000,000 | 115,200 | 868 | — | — | — | Clean |
+
+Two independent checks run together. A cycle-exact reference model predicts `tx` and `busy` after
+every rising edge, and both outputs are compared on every falling edge (unknown values fail). A
+separate receiver watches only the `tx` line, samples each bit in its middle as a real receiver
+does, checks the start and stop bits and compares each decoded byte with the bytes the model
+accepted, in order. Coverage: all 256 byte values sent back to back while `start` is held with the
+next byte (so requests during a frame must be ignored), reset during a data bit, reset during the
+stop bit, reset together with `start`, recovery after reset, and 4,000 cycles of random requests,
+data and occasional resets (xorshift32 seed **0x12345678**). The runner requires the exact check
+and byte counts for each configuration.
+
+Temporary faulty copies were rejected: bits one cycle too short, most-significant bit first, a
+frame missing one bit, a low stop bit, a line that is low after reset and a reset that only acts
+during a frame. Tools: native macOS Python **3.13.12**, Icarus/vvp **13.0**, Verilator **5.054**.
+Integration in the SoC and board testing remain pending.
+
+### How to reproduce
+
+```sh
+python3 scripts/test_uart_tx.py
+```
+
+On Windows, use `python scripts/test_uart_tx.py`; the runner invokes Ubuntu WSL automatically.
+Logs, source hashes and `results.json` are saved in `build/uart_tx/`.
+
+## Memory-mapped I/O
+
+### Results
+
+| XLEN | UART cycles per bit | Cycle checks | UART bytes decoded | Mismatches |
+|---:|---:|---:|---:|---:|
+| 32 | 1 | 27,760 | 789 | 0 |
+| 64 | 1 | 27,753 | 770 | 0 |
+| 32 | 3 | 38,058 | 721 | 0 |
+| 64 | 3 | 38,033 | 717 | 0 |
+| 32 | 4 | 43,173 | 700 | 0 |
+| 64 | 4 | 43,190 | 688 | 0 |
+
+Strict RTL lint is clean at both widths with the default 50 MHz clock and 115,200 baud.
+
+A reference model built from the memory-map table predicts `access_ok`, the read word, the LEDs and
+the busy flag; all four are compared on every falling edge. A serial receiver decodes `uart_tx` and
+compares each byte with the accepted UART writes, in order. Every offset (0–63), size and direction
+is tried with the transmitter idle and busy, both without `valid` (permission and read word only)
+and with it (real effects). Further cases: a write during reset, switch changes through the
+synchroniser, and 20,000 cycles of random traffic with random full-width store data and occasional
+resets (xorshift32 seed **0x0badcafe**). Each run must reach minimum counts of UART sends, busy
+refusals, LED and TOHOST writes, refused reads and writes, supported reads and resets.
+
+Temporary faulty copies were rejected: a UART write accepted while busy, SB accepted at any offset,
+RV64 read halves swapped (64-bit only, as expected), a one-flip-flop synchroniser, LEDs taken from
+the wrong bits, a readable reserved offset, a refused TOHOST write, a writable status slot and LEDs
+not cleared by reset. Tools: native macOS Python **3.13.12**, Icarus/vvp **13.0**,
+Verilator **5.054**. Integration in the SoC remains pending.
+
+### How to reproduce
+
+```sh
+python3 scripts/test_mmio.py
+```
+
+On Windows, use `python scripts/test_mmio.py`; the runner invokes Ubuntu WSL automatically.
+Logs, source hashes and `results.json` are saved in `build/mmio/`.
+
+## System on chip
+
+### Results
+
+| Map | XLEN | Trace-exact programs | State-checked programs | Lint |
+|---|---:|---:|---:|---|
+| Default | 32 | 8 | 4 | Clean |
+| Default | 64 | 8 | 4 | Clean |
+| Relocated | 32 | 8 | 4 | Clean |
+| Relocated | 64 | 8 | 4 | Clean |
+
+The relocated maps place IMEM/DMEM/MMIO at 0x80000000/0x80010000/0x90000000 (RV32) and at
+0x100000000/0x200010000/0x310000000 (RV64), above 4 GiB. Two more runs load the RV32 and RV64
+images through the `IMEM_INIT`/`DMEM_INIT` parameters, as an FPGA build does. In total, **60 image
+runs** pass and **204 UART bytes** are decoded from the serial line. The UART runs at four clock
+cycles per bit to keep simulations short; the transmitter itself is verified at the real rate above.
+
+Programs whose instruction sequence does not depend on UART timing are compared record by record
+with the expected instruction trace, exactly as in the image-driven CPU simulation: ECALL, EBREAK,
+failure and protocol-error statuses, reset without reloading memory, refused MMIO accesses, the RAM
+boundary, and accesses just outside the MMIO window (also 4 GiB above it on RV64) together with a
+refused byte read of a nonzero slot. Programs that wait for the transmitter repeat a status read a
+timing-dependent number of times, so they are checked by their serial output, final registers,
+RAM, LEDs, store count and completion instead: a greeting sent with byte and word stores and run
+twice with only a reset in between, a write refused while the transmitter is busy, an ECALL while a
+byte is still being sent (the byte must still arrive), and a jump just below IMEM whose fetch is
+refused and then wraps back into IMEM. The switches are read through the synchroniser. Every run
+checks that the processor stays frozen after completion while the last UART byte drains.
+
+Rejected as expected: a run that times out, an unexpected diagnostic, a missing program image and an
+overlapping memory map (elaboration stops). The output checker rejects a wrong or missing UART byte
+and wrong LEDs. Tools: native macOS Python **3.13.12**, Icarus/vvp **13.0**, Verilator **5.054**.
+FPGA synthesis and board tests remain pending.
+
+### How to reproduce
+
+```sh
+python3 scripts/test_soc.py
+```
+
+On Windows, use `python scripts/test_soc.py`; the runner invokes Ubuntu WSL automatically.
+Images, expected results, traces and logs are saved in `build/soc/`.
