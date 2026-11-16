@@ -499,3 +499,53 @@ python3 scripts/test_soc.py
 
 On Windows, use `python scripts/test_soc.py`; the runner invokes Ubuntu WSL automatically.
 Images, expected results, traces and logs are saved in `build/soc/`.
+
+## Pipelined core (first stage: no forwarding or load-use stall yet)
+
+### Results
+
+| Map | XLEN | Programs | Result on `core_pipe` | Same programs on `core_single` |
+|---|---:|---:|---|---|
+| Default | 32 | 17 | Pass | Pass |
+| Default | 64 | 17 | Pass | Pass |
+| Relocated | 32 | 17 | Pass | Pass |
+| Relocated | 64 | 17 | Pass | Pass |
+
+Strict RTL lint of `core_pipe` is clean at both widths. In total **72 image runs** pass (the
+reset-retention program runs twice per map), with **5,209 retirement records** in 5,657 cycles.
+
+`sim/tb/tb_core_pipe.v` is the image-driven harness of the single-cycle core with the same
+behavioural memories and devices, connected to `core_pipe`. Cycles without a retirement are
+allowed, but retirement numbers must stay consecutive; `completion_pending` must rise before
+completion and clear when it is reached, and nothing may change for three cycles afterwards.
+
+This stage has no forwarding and no load-use stall, so programs place three instructions between a
+register write and its first use (one program uses exactly two, which only works through the
+register file's write bypass). Taken branches and jumps already remove the two younger
+instructions, so no padding is needed after them. Each program is checked record by record against
+explicit expectations, together with all registers, nonzero RAM words, LEDs, UART bytes and the
+accepted-store count, and is then run unchanged on the single-cycle core, which must produce the
+same records.
+
+Programs cover: every ALU operation including RV64 word operations, LUI and AUIPC; a loop summing
+1 through 10; every load and store size at every naturally aligned lane with sign and zero
+extension; all six branch conditions taken and not taken, JAL and JALR (bit 0 cleared) with
+wrong-path halts, stores and illegal words that must have no effect; device reads and writes,
+refused device accesses and a busy UART; the RAM boundary and a misaligned load; an illegal word,
+an M-extension instruction and an illegal JALR acting as no-ops; a fetch outside instruction
+memory that retires as a no-op with a diagnostic; reset without reloading memory; and completion
+order: a store directly before ECALL takes effect, a UART store directly after ECALL does not, an
+ECALL directly after a completing TOHOST store does not change the reason, and EBREAK, failure
+and protocol-error statuses. The runner also requires a timeout, an unexpected diagnostic and a
+missing image to be rejected (**12 rejected runs**). Tools: native macOS Python **3.13.12**,
+Icarus/vvp **13.0**, Verilator **5.054**. Forwarding, load-use stalls and back-to-back dependent
+instructions remain pending.
+
+### How to reproduce
+
+```sh
+python3 scripts/test_core_pipe.py
+```
+
+On Windows, use `python scripts/test_core_pipe.py`; the runner invokes Ubuntu WSL automatically.
+Images, traces and logs are saved in `build/core_pipe/`.

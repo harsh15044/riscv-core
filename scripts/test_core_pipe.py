@@ -1,0 +1,479 @@
+#!/usr/bin/env python3
+"""Run NOP-spaced machine-code programs on the pipelined core (no forwarding or load-use stall yet).
+
+Every program also runs on the verified single-cycle core with the same expected results, so the
+expectations are checked independently and both cores must agree record by record.
+"""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from test_cpu import CONFIGS, Program, check_output, ins_b, ins_i, ins_s  # noqa: E402
+from test_cpu import RTL as SINGLE_RTL  # noqa: E402
+
+OUT = ROOT / "build" / "core_pipe"
+BLOCKS = tuple(path for path in SINGLE_RTL if path != "rtl/core/core_single.v")
+PIPE_RTL = (*BLOCKS, "rtl/core/core_pipe.v")
+SOURCES = (*PIPE_RTL, "rtl/core/core_single.v", "rtl/core/rv_defs.vh", "sim/tb/tb_core_pipe.v",
+           "sim/tb/tb_cpu.v", "scripts/test_core_pipe.py", "scripts/test_cpu.py")
+NOP = 0x00000013
+ECALL, EBREAK, ILLEGAL = 0x00000073, 0x00100073, 0xffffffff
+SPACING = 3  # instructions between a register write and its first use, until forwarding exists
+
+
+def ins_r(funct7, rs2, rs1, funct3, rd, opcode=0x33):
+    return (funct7 << 25) | (rs2 << 20) | (rs1 << 15) | (funct3 << 12) | (rd << 7) | opcode
+
+
+class Spaced(Program):
+    """Program whose every instruction is followed by NOPs, except a completing one."""
+    def __init__(self, *args, spacing=SPACING, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.pad = True
+        self.spacing = spacing
+
+    def emit(self, word, **effects):
+        pos = super().emit(word, **effects)
+        if self.pad and not effects.get("reason"):
+            for _ in range(self.spacing):
+                super().emit(NOP)
+        return pos
+
+    def raw(self, method, *args, **kwargs):
+        """Emit without trailing NOPs (for back-to-back ordering cases)."""
+        self.pad = False
+        try:
+            return method(*args, **kwargs)
+        finally:
+            self.pad = True
+
+    def read(self, offset, size, signed):
+        value = int.from_bytes(self.memory[offset:offset + size], "little")
+        if signed and value >> (8 * size - 1):
+            value -= 1 << (8 * size)
+        return value
+
+
+def signed(value, bits):
+    value &= (1 << bits) - 1
+    return value - (1 << bits) if value >> (bits - 1) else value
+
+
+def alu_program(width, ibase, dbase, mbase):
+    p = Spaced(width, ibase, dbase, mbase)
+    mask, shift_mask = p.mask, width - 1
+    a = 0x87654321 if width == 32 else 0xF0E1D2C3B4A59687
+    b, c = 43, -7
+    p.constant(1, a)
+    p.constant(2, b)
+    p.emit(ins_i(c, 0, 0, 3), rd=3, value=c)
+    targets = iter([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 24, 25, 26,
+                    27, 29, 30, 31] * 2)
+
+    def op(word, value):
+        p.emit(word | (next_rd() << 7), rd=current[0], value=value)
+
+    current = [0]
+
+    def next_rd():
+        current[0] = next(targets)
+        return current[0]
+
+    sa, sc = signed(a, width), signed(c, width)
+    sh = b & shift_mask
+    for funct7, funct3, value in (
+            (0, 0, a + c), (0x20, 0, a - c), (0, 1, a << sh), (0, 2, int(sa < sc)),
+            (0, 3, int(a < (c & mask))), (0, 4, a ^ (c & mask)), (0, 5, a >> sh),
+            (0x20, 5, sa >> sh), (0, 6, a | (c & mask)), (0, 7, a & (c & mask))):
+        rs2 = 2 if funct3 in (1, 5) else 3
+        op(ins_r(funct7, rs2, 1, funct3, 0), value)
+    shamt = 13 if width == 32 else 37
+    for funct3, imm, value in (
+            (0, -300, a - 300), (2, -1, int(sa < -1)), (3, -1, int(a < mask)), (4, 0x555, a ^ 0x555),
+            (6, -0x100, a | ((-0x100) & mask)), (7, 0x7f0, a & 0x7f0), (1, shamt, a << shamt),
+            (5, shamt, a >> shamt), (5, 0x400 | shamt, sa >> shamt)):
+        op(ins_i(imm, 1, funct3, 0), value)
+    pos = len(p.words)
+    op(0x0FEDC037, signed(0x0FEDC << 12, 32))                               # lui
+    op(0xFFFFF017, ibase + 4 * (pos + 4) + signed(0xFFFFF << 12, 32))       # auipc (next slot)
+    if width == 64:
+        def word32(value):
+            return signed(value, 32)
+        a32 = a & 0xffffffff
+        for word, value in (
+                (ins_i(-300, 1, 0, 0, 0x1b), word32(a - 300)), (ins_i(5, 1, 1, 0, 0x1b), word32(a << 5)),
+                (ins_i(5, 1, 5, 0, 0x1b), word32(a32 >> 5)),
+                (ins_i(0x400 | 5, 1, 5, 0, 0x1b), word32(signed(a32, 32) >> 5)),
+                (ins_r(0, 3, 1, 0, 0, 0x3b), word32(a + c)), (ins_r(0x20, 3, 1, 0, 0, 0x3b), word32(a - c)),
+                (ins_r(0, 2, 1, 1, 0, 0x3b), word32(a << (b & 31))),
+                (ins_r(0, 2, 1, 5, 0, 0x3b), word32(a32 >> (b & 31))),
+                (ins_r(0x20, 2, 1, 5, 0, 0x3b), word32(signed(a32, 32) >> (b & 31)))):
+            op(word, value)
+    p.finish()
+    return [p]
+
+
+def loop_program(width, ibase, dbase, mbase):
+    """Sum 1..10 with a backward branch; the not-taken exit falls through."""
+    p = Spaced(width, ibase, dbase, mbase)
+    p.constant(1, dbase)
+    p.emit(ins_i(0, 0, 0, 2), rd=2, value=0)
+    p.emit(ins_i(1, 0, 0, 3), rd=3, value=1)
+    p.emit(ins_i(11, 0, 0, 4), rd=4, value=11)
+    loop = len(p.words)
+    body = [ins_r(0, 3, 2, 0, 2)] + [NOP] * SPACING + [ins_i(1, 3, 0, 3)] + [NOP] * SPACING
+    p.words.extend(body + [ins_b(-4 * len(body), 4, 3, 4)])                  # blt x3, x4, loop
+    for number in range(1, 11):
+        p.expect(loop, rd=2, value=number * (number + 1) // 2)
+        for k in range(SPACING):
+            p.expect(loop + 1 + k)
+        p.expect(loop + 1 + SPACING, rd=3, value=number + 1)
+        for k in range(SPACING):
+            p.expect(loop + 2 + SPACING + k)
+        p.expect(loop + len(body), target=loop if number < 10 else loop + len(body) + 1)
+    p.store(0, 1, 2, 2, dbase, 55)
+    p.load(0, 1, 5, 2, 55)
+    p.finish()
+    return [p]
+
+
+def memory_program(width, ibase, dbase, mbase):
+    """Every size at every naturally aligned lane, signed and unsigned loads."""
+    p = Spaced(width, ibase, dbase, mbase)
+    lanes = width // 8
+    p.constant(1, dbase)
+    for k in range(lanes):
+        p.emit(ins_i(0x80 + k, 0, 0, 6), rd=6, value=0x80 + k)
+        p.store(k, 1, 6, 0, dbase + k, 0x80 + k)
+    for k in range(lanes):
+        p.load(k, 1, 7, 0, p.read(k, 1, True))
+        p.load(k, 1, 8, 4, p.read(k, 1, False))
+    for k in range(0, lanes, 2):
+        p.load(k, 1, 9, 1, p.read(k, 2, True))
+        p.load(k, 1, 10, 5, p.read(k, 2, False))
+    for k in range(0, lanes, 4):
+        p.load(k, 1, 11, 2, p.read(k, 4, True))
+        if width == 64:
+            p.load(k, 1, 12, 6, p.read(k, 4, False))
+    if width == 64:
+        p.load(0, 1, 13, 3, p.read(0, 8, False))
+    pattern = 0xA5B6C7D8 if width == 32 else 0x0123456789ABCDEF
+    p.constant(6, pattern)
+    base = lanes
+    for k in range(0, lanes, 2):
+        p.store(base + k, 1, 6, 1, dbase + base + k, pattern)
+        p.load(base + k, 1, 14, 1, p.read(base + k, 2, True))
+    for k in range(0, lanes, 4):
+        p.store(2 * base + k, 1, 6, 2, dbase + 2 * base + k, pattern)
+        p.load(2 * base + k, 1, 15, 2, p.read(2 * base + k, 4, True))
+    if width == 64:
+        p.store(3 * base, 1, 6, 3, dbase + 3 * base, pattern)
+        p.load(3 * base, 1, 16, 3, p.read(3 * base, 8, False))
+    p.finish()
+    return [p]
+
+
+def control_program(width, ibase, dbase, mbase):
+    """All six branch types taken and not taken, JAL and JALR; wrong-path effects must not occur."""
+    p = Spaced(width, ibase, dbase, mbase)
+    p.emit(ins_i(-1, 0, 0, 11), rd=11, value=-1)
+    p.emit(ins_i(1, 0, 0, 12), rd=12, value=1)
+    p.constant(20, mbase)
+    cases = ((0, 11, 11, True), (0, 11, 12, False), (1, 11, 12, True), (1, 11, 11, False),
+             (4, 11, 12, True), (4, 12, 11, False), (5, 12, 11, True), (5, 11, 12, False),
+             (6, 12, 11, True), (6, 11, 12, False), (7, 11, 12, True), (7, 12, 11, False))
+    for index, ((funct3, rs1, rs2, taken), rd) in enumerate(zip(cases, (13, 14, 15, 16, 17, 18, 19,
+                                                                        21, 22, 23, 24, 25))):
+        branch = len(p.words)
+        p.words.extend((ins_b(8, rs2, rs1, funct3), ins_i(index + 1, 0, 0, rd)))
+        p.expect(branch, target=branch + 2 if taken else None)
+        if not taken:
+            p.expect(branch + 1, rd=rd, value=index + 1)
+    # JAL over a wrong-path halt, breakpoint, UART store and illegal word.
+    jump = len(p.words)
+    p.words.extend((0x0000006f | (26 << 7) | (20 << 20), ECALL, EBREAK, ins_s(0, 11, 20, 0), ILLEGAL))
+    p.expect(jump, rd=26, value=ibase + 4 * (jump + 1), target=jump + 5)
+    # JALR to a computed address with bit 0 set (it must be cleared).
+    auipc = len(p.words)
+    p.emit((8 << 7) | 0x17, rd=8, value=ibase + 4 * auipc)
+    target = auipc + 2 * (1 + SPACING) + 1 + 2
+    p.emit(ins_i(4 * (target - auipc) + 1, 8, 0, 8), rd=8, value=ibase + 4 * target + 1)
+    link = len(p.words)
+    p.words.extend((ins_i(0, 8, 0, 9, 0x67), ins_i(77, 0, 0, 27), ECALL))
+    p.expect(link, rd=9, value=ibase + 4 * (link + 1), target=target)
+    p.finish()
+    return [p]
+
+
+def mmio_program(width, ibase, dbase, mbase):
+    p = Spaced(width, ibase, dbase, mbase)
+    p.constant(20, mbase)
+    p.emit(ins_i(65, 0, 0, 21), rd=21, value=65)
+    p.store(0, 20, 21, 0, mbase, 65)                      # SB to UART_TX
+    p.emit(ins_i(13, 0, 0, 22), rd=22, value=13)
+    p.store(8, 20, 22, 2, mbase + 8, 13)                  # LEDS
+    p.load(8, 20, 23, 2, 13)
+    p.load(12, 20, 24, 6 if width == 64 else 2, 10)       # SWITCHES (+SWITCHES=10)
+    p.load(4, 20, 25, 2, 0)                               # UART_STATUS idle
+    p.load(16, 20, 26, 2, 0)                              # TOHOST reads zero
+    p.store(16, 20, 0, 2, mbase + 16, 0)                  # zero TOHOST continues
+    for offset, size in ((4, 2), (12, 2), (20, 2), (0, 1), (1, 0)):
+        p.store(offset, 20, 21, size, mbase + offset, 65, accepted=False)
+    p.load(20, 20, 6, 2, 0)                               # reserved slot: zero with diagnostic
+    p.load(8, 20, 7, 0, 0)                                # byte read of LEDS refused
+    p.finish()
+    p.error = 1
+    return [p]
+
+
+def busy_program(width, ibase, dbase, mbase):
+    p = Spaced(width, ibase, dbase, mbase)
+    p.constant(20, mbase)
+    p.load(4, 20, 5, 2, 1)
+    p.emit(ins_i(65, 0, 0, 21), rd=21, value=65)
+    p.store(0, 20, 21, 0, mbase, 65, accepted=False)
+    p.finish()
+    p.error = 1
+    return [p]
+
+
+def ram_boundary_program(width, ibase, dbase, mbase):
+    p = Spaced(width, ibase, dbase, mbase)
+    p.constant(1, dbase + 16384 - 4)
+    p.emit(ins_i(91, 0, 0, 2), rd=2, value=91)
+    p.store(0, 1, 2, 2, dbase + 16384 - 4, 91)
+    p.load(0, 1, 3, 2, 91)
+    p.store(4, 1, 2, 2, dbase + 16384, 91, accepted=False)
+    p.load(4, 1, 4, 2, 0)
+    p.load(1, 1, 5, 2, 0)                                 # misaligned: suppressed in the core
+    p.finish()
+    p.error = 1
+    return [p]
+
+
+def illegal_program(width, ibase, dbase, mbase):
+    p = Spaced(width, ibase, dbase, mbase)
+    p.emit(ins_i(5, 0, 0, 5), rd=5, value=5)
+    p.emit(ILLEGAL)
+    p.emit(ins_r(1, 5, 5, 0, 6))                          # MUL: not in this base-I core
+    p.emit(ins_i(0, 5, 1, 8, 0x67))                       # JALR with funct3=1: must not write x8
+    p.emit(ins_i(6, 0, 0, 7), rd=7, value=6)
+    p.finish()
+    p.illegal = 1
+    return [p]
+
+
+def fetch_error_program(width, ibase, dbase, mbase):
+    """Jump just below IMEM: that fetch fails, retires as a NOP with a diagnostic, and the next
+    sequential PC wraps back to IMEM_BASE; a pass counter in x5 ends the second pass."""
+    p = Spaced(width, ibase, dbase, mbase)
+    p.emit(ins_i(1, 5, 0, 5), rd=5, value=1)              # x5 = pass number
+    p.emit(ins_i(2, 0, 0, 6), rd=6, value=2)
+    branch = len(p.words)
+    p.words.append(0)                                     # beq x5, x6, done (patched below)
+    p.expect(branch)
+    p.constant(7, (ibase - 4) & p.mask)
+    jump = len(p.words)
+    p.words.append(ins_i(0, 7, 0, 0, 0x67))               # jalr x0, 0(x7)
+    p.expect(jump, target=-1)
+    p.trace[-1][3] &= p.mask                              # IMEM_BASE-4 wraps for a zero base
+    p.trace.append([len(p.trace), (ibase - 4) & p.mask, NOP, ibase, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+    p.expect(0, rd=5, value=2)                            # second pass from IMEM_BASE
+    for k in range(1, 1 + SPACING):
+        p.expect(k)
+    p.expect(1 + SPACING, rd=6, value=2)
+    for k in range(2 + SPACING, 2 + 2 * SPACING):
+        p.expect(k)
+    done = len(p.words)
+    p.words[branch] = ins_b(4 * (done - branch), 6, 5, 0)
+    for packet in p.trace:                                # first packet recorded the placeholder
+        if packet[1] == ibase + 4 * branch:
+            packet[2] = p.words[branch]
+    p.expect(branch, target=done)
+    p.finish()
+    p.error = 1
+    return [p]
+
+
+def bypass_program(width, ibase, dbase, mbase):
+    """Two instructions between producer and consumer: the consumer is in ID while the producer
+    writes in WB, so only the register-file write bypass supplies the new value."""
+    p = Spaced(width, ibase, dbase, mbase, spacing=2)
+    p.constant(1, dbase)
+    p.emit(ins_i(10, 0, 0, 5), rd=5, value=10)
+    for step in range(1, 6):
+        p.emit(ins_i(step, 5, 0, 5), rd=5, value=10 + step * (step + 1) // 2)
+    p.emit(ins_r(0, 5, 5, 0, 6), rd=6, value=50)          # both sources from the bypass
+    p.store(0, 1, 6, 2, dbase, 50)                        # store data from the bypass
+    p.load(0, 1, 7, 2, 50)
+    branch = len(p.words)
+    p.words.append(ins_b(8, 6, 7, 0))                     # beq x7, x6: operands from the bypass
+    p.words.append(ins_i(1, 0, 0, 8))                     # skipped when equal
+    p.expect(branch, target=branch + 2)
+    p.finish()
+    return [p]
+
+
+def reset_programs(width, ibase, dbase, mbase):
+    """Seed 7 is loaded once; reset alone must produce 8 and then 9."""
+    runs = []
+    for seed in (7, 8):
+        p = Spaced(width, ibase, dbase, mbase, seed)
+        p.constant(1, dbase)
+        p.load(0, 1, 2, 2, seed)
+        p.emit(ins_i(1, 2, 0, 2), rd=2, value=seed + 1)
+        p.store(0, 1, 2, 2, dbase, seed + 1)
+        p.finish()
+        runs.append(p)
+    return runs
+
+
+def ordering_programs(width, ibase, dbase, mbase):
+    """Completion order with neighbours issued back to back (no NOPs between them)."""
+    cases = []
+    p = Spaced(width, ibase, dbase, mbase)
+    p.constant(1, dbase)
+    p.emit(ins_i(33, 0, 0, 6), rd=6, value=33)
+    p.raw(p.store, 0, 1, 6, 2, dbase, 33)                 # older store directly before ECALL
+    p.finish(2, 0)                                        # younger UART store/illegal follow it
+    cases.append(("store-then-ecall", [p]))
+
+    p = Spaced(width, ibase, dbase, mbase)
+    p.finish()
+    p.words[-2] = ECALL                                   # younger halt directly behind TOHOST
+    cases.append(("tohost-beats-younger-halt", [p]))
+
+    p = Spaced(width, ibase, dbase, mbase)
+    p.constant(20, mbase)
+    p.emit(ins_i(66, 0, 0, 28), rd=28, value=66)
+    p.finish(2, 0)                                        # younger SB to UART_TX directly behind ECALL
+    cases.append(("ecall-blocks-younger-uart", [p]))
+
+    for name, reason, status in (("ebreak", 3, 0), ("fail-status", 1, 3), ("protocol-status", 1, 2)):
+        p = Spaced(width, ibase, dbase, mbase)
+        p.emit(ins_i(42, 0, 0, 5), rd=5, value=42)
+        p.finish(reason, status)
+        cases.append((name, [p]))
+    return cases
+
+
+def fixtures(width, ibase, dbase, mbase):
+    """(name, programs, UART busy) for every case."""
+    cases = [(name, build(width, ibase, dbase, mbase), 0) for name, build in (
+        ("alu", alu_program), ("loop-sum", loop_program), ("memory-lanes", memory_program),
+        ("branches-jumps", control_program), ("mmio", mmio_program),
+        ("ram-boundary", ram_boundary_program), ("illegal", illegal_program),
+        ("fetch-error", fetch_error_program), ("writeback-bypass", bypass_program),
+        ("reset-retains-image", reset_programs))]
+    cases.append(("busy-uart", busy_program(width, ibase, dbase, mbase), 1))
+    cases.extend((name, programs, 0) for name, programs in ordering_programs(width, ibase, dbase, mbase))
+    return cases
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / "results.json").unlink(missing_ok=True)
+    if os.name == "nt":
+        try:
+            path = subprocess.check_output(["wsl.exe", "-d", "Ubuntu", "--exec", "wslpath", "-a", str(ROOT)], text=True, timeout=30).strip()
+            return subprocess.call(["wsl.exe", "-d", "Ubuntu", "--cd", path, "--exec", "python3", "-B", "scripts/test_core_pipe.py"], timeout=600)
+        except (OSError, subprocess.SubprocessError) as error:
+            print(f"FAIL: {error}", file=sys.stderr)
+            return 1
+
+    def run(stage, argv, failure=None):
+        result = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, timeout=120)
+        output = result.stdout + result.stderr
+        (OUT / (stage + ".log")).write_text(output, encoding="utf-8")
+        if failure is not None:
+            if result.returncode == 0 or failure not in output or "CPU_DONE" in output:
+                raise RuntimeError(f"{stage}: expected a rejected run\n{output}")
+        elif result.returncode:
+            raise RuntimeError(f"{stage} failed:\n{output}")
+        return output
+
+    try:
+        versions = {tool: run(tool + "-version", [tool, flag]).splitlines()[0]
+                    for tool, flag in (("iverilog", "-V"), ("vvp", "-V"), ("verilator", "--version"))}
+        help_result = subprocess.run(["verilator", "--help"], cwd=ROOT, capture_output=True, text=True, timeout=60)
+        lint_options = ["--quiet-stats"] if re.search(r"^\s+--quiet-stats\b", help_result.stdout + help_result.stderr, re.MULTILINE) else []
+        for width in (32, 64):
+            lint = run(f"lint-xlen{width}", ["verilator", *lint_options, "--lint-only", "--language", "1364-2005",
+                                             "-Wall", "-Irtl/core", "--top-module", "core_pipe",
+                                             f"-GXLEN={width}", *PIPE_RTL])
+            if lint.strip():
+                raise RuntimeError(f"core_pipe XLEN={width}: unexpected lint output\n{lint}")
+        print("PASS core_pipe: strict lint clean at XLEN=32 and XLEN=64", flush=True)
+
+        results, hashes, rejected = [], {}, []
+        total_cycles = total_retired = 0
+        for config, width, ibase, dbase, mbase in CONFIGS:
+            maps = [f"XLEN={width}", f"IMEM_BASE={width}'h{ibase:x}", f"DMEM_BASE={width}'h{dbase:x}",
+                    f"MMIO_BASE={width}'h{mbase:x}"]
+            executables = {}
+            for core, bench, rtl in (("pipe", "tb_core_pipe", PIPE_RTL), ("single", "tb_cpu", SINGLE_RTL)):
+                executables[core] = OUT / f"{config}-{core}.vvp"
+                run(f"{config}-{core}-compile", ["iverilog", "-g2005", "-Wall", "-I", "rtl/core", "-s", bench,
+                                                 *(f"-P{bench}.{m}" for m in maps), "-o", str(executables[core]),
+                                                 *rtl, f"sim/tb/{bench}.v"])
+            cases = fixtures(width, ibase, dbase, mbase)
+            for name, programs, busy in cases:
+                stem = f"{config}-{name}"
+                words = programs[0].words
+                if any(p.words != words for p in programs) or len(words) > 4096:
+                    raise RuntimeError(f"{stem}: inconsistent or oversized image")
+                imem, dmem = OUT / f"{stem}-imem.hex", OUT / f"{stem}-dmem.hex"
+                imem.write_text("".join(f"{w:08x}\n" for w in words + [0] * (4096 - len(words))), encoding="utf-8")
+                seed = 7 if name == "reset-retains-image" else 0
+                dmem.write_text(f"{seed:0{width//4}x}\n" + ("0" * (width//4) + "\n") * (16384 // (width//8) - 1), encoding="utf-8")
+                for path in (imem, dmem):
+                    hashes[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+                p0 = programs[0]
+                common = [f"+IMEM={imem}", f"+DMEM={dmem}", f"+RUNS={len(programs)}", "+SWITCHES=10",
+                          f"+UART_BUSY={busy}", f"+EXPECT_ERROR={p0.error}", f"+EXPECT_ILLEGAL={p0.illegal}",
+                          f"+EXPECT_REASON={p0.reason}", f"+EXPECT_STATUS={p0.status:x}"]
+                for core in ("pipe", "single"):
+                    trace = OUT / f"{stem}-{core}.trace"
+                    trace.unlink(missing_ok=True)
+                    output = run(f"{stem}-{core}", ["vvp", str(executables[core]), f"+TRACE={trace}", *common])
+                    check_output(output, trace.read_text(encoding="utf-8"), programs)
+                    if core == "pipe":
+                        for cycles, retired in re.findall(r"^PIPE_CYCLES RUN=\d+ CYCLES=(\d+) RETIRED=(\d+)$", output, re.MULTILINE):
+                            total_cycles += int(cycles)
+                            total_retired += int(retired)
+                results.append({"config": config, "case": name, "runs": len(programs),
+                                "retired": sum(len(p.trace) for p in programs), "result": "PASS"})
+                if name == "alu":
+                    run(f"{stem}-timeout", ["vvp", str(executables["pipe"]), *common, "+MAX_CYCLES=5"], failure="FAIL PIPE")
+                    rejected.append(f"{stem}-timeout")
+                if name == "mmio":
+                    run(f"{stem}-unexpected-error", ["vvp", str(executables["pipe"]),
+                                                     *[a for a in common if not a.startswith("+EXPECT_ERROR=")]],
+                        failure="FAIL PIPE")
+                    rejected.append(f"{stem}-unexpected-error")
+            run(f"{config}-missing-image", ["vvp", str(executables["pipe"])], failure="FAIL PIPE")
+            rejected.append(f"{config}-missing-image")
+            print(f"PASS core_pipe {config}: {len(cases)} programs; full trace, state and I/O match, "
+                  "and match core_single", flush=True)
+
+        summary = {"tools": versions, "results": results, "rejected": rejected, "fixture_sha256": hashes,
+                   "cycles": total_cycles, "retired": total_retired,
+                   "sha256": {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in SOURCES}}
+        (OUT / "results.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+        print(f"PASS core_pipe: {sum(r['runs'] for r in results)} image runs, {total_retired} retired records "
+              f"in {total_cycles} cycles; {len(rejected)} rejected invalid runs")
+        print("Logs, images and traces: build/core_pipe/")
+        return 0
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+        print(f"FAIL: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
