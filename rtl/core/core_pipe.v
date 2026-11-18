@@ -201,9 +201,32 @@ module core_pipe #(
 
 
     // ---- EX ----
-    //operand values; step 2.3 replaces these two lines with the forwarding multiplexers.
-    wire [XLEN-1:0] ex_rs1_val = idex_rs1_val;
-    wire [XLEN-1:0] ex_rs2_val = idex_rs2_val;
+    wire [1:0] forward_a, forward_b;
+    reg [XLEN-1:0] ex_rs1_val, ex_rs2_val;
+
+    forward_unit forwarding (
+        .ex_valid(idex_valid), .ex_rs1(idex_rs1), .ex_rs2(idex_rs2),
+        .exmem_valid(exmem_valid), .exmem_reg_write(exmem_reg_write),
+        .exmem_mem_read(exmem_mem_read), .exmem_rd(exmem_rd),
+        .memwb_valid(memwb_valid), .memwb_reg_write(memwb_reg_write), .memwb_rd(memwb_rd),
+        .forward_a(forward_a), .forward_b(forward_b)
+    );
+
+    //correct the register values before ALU selection, branch compare, JALR and store-data capture.
+    always @(*) begin
+        ex_rs1_val = idex_rs1_val;
+        ex_rs2_val = idex_rs2_val;
+        case (forward_a)
+            FORWARD_EXMEM: ex_rs1_val = exmem_ex_result;
+            FORWARD_MEMWB: ex_rs1_val = memwb_wb_data;
+            default: ex_rs1_val = idex_rs1_val;
+        endcase
+        case (forward_b)
+            FORWARD_EXMEM: ex_rs2_val = exmem_ex_result;
+            FORWARD_MEMWB: ex_rs2_val = memwb_wb_data;
+            default: ex_rs2_val = idex_rs2_val;
+        endcase
+    end
 
     reg  [XLEN-1:0] ex_alu_a;
     wire [XLEN-1:0] ex_alu_b = (idex_alu_b_sel == ALU_B_IMM) ? idex_imm : ex_rs2_val;

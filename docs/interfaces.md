@@ -490,6 +490,32 @@ uses it only for supported reads. On RV64 it holds two slots: `{slot at +4, slot
 aligned eight bytes, and the core's load alignment selects the addressed half. Reset clears LEDS,
 the synchroniser and the UART; switch changes become readable two rising edges later.
 
+## Register forwarding — module name: forward_unit
+
+Combinational register matching for the pipelined core's EX operands. No clock, reset or XLEN
+parameter: this module selects a source; the core selects the XLEN-wide data.
+
+| Port | Direction | Width | Meaning |
+|---|---|---|---|
+| ex_valid | Input | 1 | EX contains an instruction |
+| ex_rs1, ex_rs2 | Input | 5 each | EX source registers; unused sources are represented by x0 |
+| exmem_valid, exmem_reg_write, exmem_mem_read | Input | 1 each | Newer producer is present, writes a register, or is a load |
+| exmem_rd | Input | 5 | Newer producer's destination |
+| memwb_valid, memwb_reg_write | Input | 1 each | Older producer is present and writes a register |
+| memwb_rd | Input | 5 | Older producer's destination |
+| forward_a, forward_b | Output | 2 each | Source for rs1 and rs2, independently |
+
+Selections in `rv_defs.vh`: `FORWARD_REG=0` selects the original register read,
+`FORWARD_EXMEM=1` selects `exmem_ex_result`, and `FORWARD_MEMWB=2` selects `memwb_wb_data`.
+The core treats other selector values as the original register read. A valid EX/MEM non-load
+writer with a matching nonzero destination wins over a matching valid MEM/WB writer. Otherwise
+the original read is used. An invalid consumer selects the original reads on both ports.
+
+The corrected values feed ALU operand selection, branch comparison, JALR base calculation and
+store-data capture, including TOHOST status. Load addresses are never forwarded from EX/MEM;
+loads can forward their final extracted/extended value from MEM/WB. Until load-use stalls are
+implemented, a dependent instruction needs at least one intervening instruction after a load.
+
 ## System top level — module name: soc_top
 
 Connects the single-cycle core, instruction memory, data memory and the MMIO block, and decides which

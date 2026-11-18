@@ -43,6 +43,11 @@ localparam [1:0] MEM_DOUBLE = 2'd3;
 localparam       WB_EXEC    = 1'b0;
 localparam       WB_MEM     = 1'b1;
 
+//EX source values: register read, previous execution result or final writeback data.
+localparam [1:0] FORWARD_REG   = 2'd0;
+localparam [1:0] FORWARD_EXMEM = 2'd1;
+localparam [1:0] FORWARD_MEMWB = 2'd2;
+
 //completion reasons shared by the core and its instruction record.
 localparam [1:0] COMPLETE_NONE   = 2'd0;
 localparam [1:0] COMPLETE_TOHOST = 2'd1;

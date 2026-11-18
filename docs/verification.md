@@ -491,6 +491,11 @@ overlapping memory map (elaboration stops). The output checker rejects a wrong o
 and wrong LEDs. Tools: native macOS Python **3.13.12**, Icarus/vvp **13.0**, Verilator **5.054**.
 FPGA synthesis and board tests remain pending.
 
+The same suite also passes through Windows/Ubuntu WSL with Icarus/vvp **12.0** and Verilator
+**5.020**: 60 image runs, 204 UART bytes, 16 invalid runs and 12 corrupted-output checks rejected
+as expected. Both memory-size constants explicitly add `32'd0` before widening; their values are
+unchanged, and strict lint is clean in all four map configurations.
+
 ### How to reproduce
 
 ```sh
@@ -500,7 +505,7 @@ python3 scripts/test_soc.py
 On Windows, use `python scripts/test_soc.py`; the runner invokes Ubuntu WSL automatically.
 Images, expected results, traces and logs are saved in `build/soc/`.
 
-## Pipelined core (first stage: no forwarding or load-use stall yet)
+## Pipelined core — spaced baseline programs
 
 ### Results
 
@@ -519,7 +524,7 @@ behavioural memories and devices, connected to `core_pipe`. Cycles without a ret
 allowed, but retirement numbers must stay consecutive; `completion_pending` must rise before
 completion and clear when it is reached, and nothing may change for three cycles afterwards.
 
-This stage has no forwarding and no load-use stall, so programs place three instructions between a
+The initial baseline had no forwarding or load-use stall, so these programs place three instructions between a
 register write and its first use (one program uses exactly two, which only works through the
 register file's write bypass). Taken branches and jumps already remove the two younger
 instructions, so no padding is needed after them. Each program is checked record by record against
@@ -538,8 +543,8 @@ order: a store directly before ECALL takes effect, a UART store directly after E
 ECALL directly after a completing TOHOST store does not change the reason, and EBREAK, failure
 and protocol-error statuses. The runner also requires a timeout, an unexpected diagnostic and a
 missing image to be rejected (**12 rejected runs**). Tools: native macOS Python **3.13.12**,
-Icarus/vvp **13.0**, Verilator **5.054**. Forwarding, load-use stalls and back-to-back dependent
-instructions remain pending.
+Icarus/vvp **13.0**, Verilator **5.054**. These counts describe the initial spaced baseline;
+the forwarding additions are listed separately below.
 
 ### How to reproduce
 
@@ -549,3 +554,39 @@ python3 scripts/test_core_pipe.py
 
 On Windows, use `python scripts/test_core_pipe.py`; the runner invokes Ubuntu WSL automatically.
 Images, traces and logs are saved in `build/core_pipe/`.
+
+## Forwarding unit and dependent pipeline programs
+
+### Results
+
+The unit test passes **2,097,164 selector-pair checks** with zero mismatches and clean strict lint.
+The pipeline suite passes **96 runs**, **6,012 retirement records** in **6,628 cycles**, across
+RV32/RV64 default and relocated maps. Each image also passes unchanged on the single-cycle core.
+Strict pipeline lint is clean at both widths; all 12 invalid-run checks are rejected as expected.
+
+The unit test checks both selectors together over all source-register numbers, both producer
+destinations and all valid/write/load control combinations, with twelve additional named cases.
+The combined pipeline suite runs 23 cases per map; reset
+retention runs twice, giving 24 runs per map. Pipeline fixtures add arithmetic chains,
+newest-writer priority, x0, LUI/AUIPC, RAM/MMIO store operands,
+load results forwarded from WB, every branch condition, JAL/JALR and RV64 sign-extended word
+results. Each runs on both cores against supplied full retirement and final-state expectations.
+Existing spaced programs remain. Immediate load-use stalls are a separate implementation step.
+
+Both runners pass from a project-only directory with spaces, invoked from another working
+directory. Nine faulty-copy checks are rejected: forwarding x0, forwarding a load address,
+selecting the wrong producer, and using stale store, branch or JALR operands (both widths).
+Tools: Windows Python **3.13.0**, Ubuntu WSL Python **3.12.3**, Icarus/vvp **12.0**,
+Verilator **5.020**. The complete existing module, CPU, UART, MMIO and SoC regression also passes
+after explicitly sizing the SoC memory constants. All configured strict lint checks pass;
+no warnings were disabled.
+
+### How to reproduce
+
+```sh
+python3 scripts/test_forward_unit.py
+python3 scripts/test_core_pipe.py
+```
+
+On Windows, use `python` instead of `python3`; both runners invoke Ubuntu WSL automatically.
+Logs and results are saved in `build/forward_unit/` and `build/core_pipe/`.

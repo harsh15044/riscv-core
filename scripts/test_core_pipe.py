@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run NOP-spaced machine-code programs on the pipelined core (no forwarding or load-use stall yet).
+"""Check spaced baseline programs and dependent programs with EX forwarding.
 
 Every program also runs on the verified single-cycle core with the same expected results, so the
 expectations are checked independently and both cores must agree record by record.
@@ -19,12 +19,12 @@ from test_cpu import RTL as SINGLE_RTL  # noqa: E402
 
 OUT = ROOT / "build" / "core_pipe"
 BLOCKS = tuple(path for path in SINGLE_RTL if path != "rtl/core/core_single.v")
-PIPE_RTL = (*BLOCKS, "rtl/core/core_pipe.v")
+PIPE_RTL = (*BLOCKS, "rtl/core/forward_unit.v", "rtl/core/core_pipe.v")
 SOURCES = (*PIPE_RTL, "rtl/core/core_single.v", "rtl/core/rv_defs.vh", "sim/tb/tb_core_pipe.v",
            "sim/tb/tb_cpu.v", "scripts/test_core_pipe.py", "scripts/test_cpu.py")
 NOP = 0x00000013
 ECALL, EBREAK, ILLEGAL = 0x00000073, 0x00100073, 0xffffffff
-SPACING = 3  # instructions between a register write and its first use, until forwarding exists
+SPACING = 3  # retain the original spaced programs alongside the forwarding cases
 
 
 def ins_r(funct7, rs2, rs1, funct3, rd, opcode=0x33):
@@ -363,6 +363,145 @@ def ordering_programs(width, ibase, dbase, mbase):
     return cases
 
 
+def forwarding_alu_program(width, ibase, dbase, mbase):
+    p = Program(width, ibase, dbase, mbase)
+    p.emit(ins_i(7, 0, 0, 1), rd=1, value=7)
+    p.emit(ins_i(9, 0, 0, 2), rd=2, value=9)
+    p.emit(ins_r(0, 2, 1, 0, 3), rd=3, value=16)          # WB rs1, EX/MEM rs2
+    p.emit(ins_i(1, 3, 0, 3), rd=3, value=17)
+    p.emit(ins_r(0, 3, 3, 0, 4), rd=4, value=34)          # newer x3 wins on both ports
+    p.emit(ins_i(3, 0, 0, 5), rd=5, value=3)
+    p.emit(ins_r(0x20, 5, 4, 0, 6), rd=6, value=31)      # independent selectors
+    p.emit(ins_i(41, 0, 0, 7), rd=7, value=41)
+    p.emit(NOP)
+    p.emit(ins_r(0, 7, 7, 0, 8), rd=8, value=82)         # WB on both ports
+    p.emit(ins_i(99, 0, 0, 0))                           # never forward a write to x0
+    p.emit(ins_i(5, 0, 0, 9), rd=9, value=5)
+    p.emit(ins_r(0, 0, 9, 0, 10), rd=10, value=5)
+    p.emit((0x12345 << 12) | (11 << 7) | 0x37, rd=11, value=0x12345000)
+    p.emit(ins_i(6, 11, 0, 12), rd=12, value=0x12345006)
+    pos = len(p.words)
+    p.emit((13 << 7) | 0x17, rd=13, value=ibase + 4 * pos)
+    p.emit(ins_i(4, 13, 0, 14), rd=14, value=ibase + 4 * pos + 4)
+    # Byte construction is itself a back-to-back dependency chain, including RV64 upper bits.
+    pattern = 0x87654321 if width == 32 else 0xF123456789ABCDEF
+    p.constant(15, pattern)
+    p.emit(ins_r(0, 15, 15, 4, 16), rd=16, value=0)
+    p.emit(ins_i(1, 15, 0, 17), rd=17, value=pattern + 1)
+    p.finish()
+    return [p]
+
+
+def forwarding_store_program(width, ibase, dbase, mbase):
+    p = Program(width, ibase, dbase, mbase)
+    p.constant(1, dbase)
+    p.emit(ins_i(127, 0, 0, 2), rd=2, value=127)
+    p.store(0, 1, 2, 2, dbase, 127)                      # WB address, EX/MEM data
+    p.emit(ins_i(8, 1, 0, 1), rd=1, value=dbase + 8)
+    p.emit(NOP)
+    p.store(0, 1, 2, 2, dbase + 8, 127)                  # WB address
+    p.emit(ins_i(-1, 0, 0, 2), rd=2, value=-1)
+    p.emit(NOP)
+    p.store(1, 1, 2, 0, dbase + 9, -1)                  # WB data, shifted byte lane
+    p.emit(ins_i(8, 1, 0, 1), rd=1, value=dbase + 16)
+    p.emit(ins_i(-128, 0, 0, 2), rd=2, value=-128)
+    p.store(2, 1, 2, 1, dbase + 18, -128)                # mixed paths, shifted halfword
+    p.emit(ins_i(8, 1, 0, 1), rd=1, value=dbase + 24)
+    p.store(0, 1, 2, 2, dbase + 24, -128)                # EX/MEM address
+    p.constant(2, 0x89ABCDEF if width == 32 else 0x1234567889ABCDEF)
+    payload = 0x89ABCDEF if width == 32 else 0x1234567889ABCDEF
+    p.store(4 if width == 32 else 0, 1, 2, 2 if width == 32 else 3,
+            dbase + (28 if width == 32 else 24), payload)
+    p.constant(20, mbase)
+    p.emit(ins_i(70, 0, 0, 21), rd=21, value=70)
+    p.store(0, 20, 21, 0, mbase, 70)                     # forwarded UART data
+    p.emit(ins_i(13, 0, 0, 22), rd=22, value=13)
+    p.emit(NOP)
+    p.store(8, 20, 22, 2, mbase + 8, 13)
+    p.finish()                                          # forwarded nonzero TOHOST status
+    return [p]
+
+
+def forwarding_load_program(width, ibase, dbase, mbase):
+    p = Program(width, ibase, dbase, mbase)
+    p.constant(1, dbase)
+    p.emit(ins_i(-128, 0, 0, 2), rd=2, value=-128)
+    p.store(0, 1, 2, 0, dbase, -128)
+    for rd, funct3, value in ((5, 0, -128), (7, 4, 128)):
+        p.load(0, 1, rd, funct3, value)
+        p.emit(NOP)                                     # one gap: load reaches WB before use
+        p.emit(ins_r(0, rd, rd, 0, rd + 1), rd=rd + 1, value=value * 2)
+    p.emit(ins_i(33, 0, 0, 10), rd=10, value=33)
+    p.load(0, 1, 11, 4, 128)
+    p.emit(ins_r(0, 10, 10, 0, 12), rd=12, value=66)    # WB forwarding beside an EX/MEM load
+    p.load(1, 1, 13, 2, 0)                              # refused load writes zero
+    p.emit(NOP)
+    p.emit(ins_i(1, 13, 0, 14), rd=14, value=1)          # forward final zero, not its address
+    p.finish()
+    p.error = 1
+    return [p]
+
+
+def forwarding_branch_program(width, ibase, dbase, mbase):
+    p = Program(width, ibase, dbase, mbase)
+    p.constant(1, dbase)
+    cases = ((0, 3, 3, True), (0, 3, 4, False), (1, 3, 4, True), (1, 3, 3, False),
+             (4, -1, 1, True), (4, 1, -1, False), (5, 1, -1, True), (5, -1, 1, False),
+             (6, 1, -1, True), (6, -1, 1, False), (7, -1, 1, True), (7, 1, -1, False))
+    for index, (funct3, a, b, taken) in enumerate(cases):
+        # Alternate the order so each branch source uses each forwarding path.
+        for rd, value in (((5, a), (6, b)) if index % 2 == 0 else ((6, b), (5, a))):
+            p.emit(ins_i(value, 0, 0, rd), rd=rd, value=value)
+        branch = len(p.words)
+        p.words.append(ins_b(12, 6, 5, funct3))
+        p.words.extend((ins_s(0, 5, 1, 2), EBREAK) if taken else (ins_i(index, 0, 0, 7), NOP))
+        p.expect(branch, target=branch + 3 if taken else None)
+        if not taken:
+            p.expect(branch + 1, rd=7, value=index)
+            p.expect(branch + 2)
+    p.finish()
+    return [p]
+
+
+def forwarding_jump_program(width, ibase, dbase, mbase):
+    p = Program(width, ibase, dbase, mbase)
+    for gap in (0, 1):
+        pos = len(p.words)
+        target = pos + 5 + gap
+        p.emit((8 << 7) | 0x17, rd=8, value=ibase + 4 * pos)
+        p.emit(ins_i(4 * (target - pos) + 1, 8, 0, 8), rd=8, value=ibase + 4 * target + 1)
+        if gap:
+            p.emit(NOP)
+        link = len(p.words)
+        p.emit(ins_i(0, 8, 0, 8, 0x67), rd=8, value=ibase + 4 * (link + 1), target=target)
+        p.words.extend((ECALL, ILLEGAL))                  # squashed after JALR; rd == rs1
+        p.emit(ins_i(0, 8, 0, 9), rd=9, value=ibase + 4 * (link + 1))
+    jump = len(p.words)
+    p.emit(0x0080006f | (10 << 7), rd=10, value=ibase + 4 * (jump + 1), target=jump + 2)
+    p.words.append(EBREAK)
+    p.emit(ins_i(0, 10, 0, 11), rd=11, value=ibase + 4 * (jump + 1))
+    p.finish()
+    return [p]
+
+
+def forwarding_word_program(width, ibase, dbase, mbase):
+    p = Program(width, ibase, dbase, mbase)
+    if width == 64:
+        p.constant(5, 0x123456787FFFFFFF)
+        p.emit(ins_i(1, 5, 0, 6, 0x1b), rd=6, value=-2147483648)
+        p.emit(ins_i(1, 6, 0, 7), rd=7, value=-2147483647) # sign-extended W result from EX/MEM
+        p.emit(ins_r(0, 6, 6, 0, 8), rd=8, value=-4294967296) # same W result from WB
+        p.emit(ins_i(0x401, 6, 5, 9, 0x1b), rd=9, value=-1073741824)
+        p.emit(ins_i(1, 9, 0, 10), rd=10, value=-1073741823)
+    else:
+        p.emit(ins_i(1, 0, 0, 5), rd=5, value=1)
+        p.emit(ins_i(1, 5, 0, 6, 0x1b))                  # RV64-only: no write or forwarding
+        p.emit(ins_i(2, 6, 0, 7), rd=7, value=2)
+        p.illegal = 1
+    p.finish()
+    return [p]
+
+
 def fixtures(width, ibase, dbase, mbase):
     """(name, programs, UART busy) for every case."""
     cases = [(name, build(width, ibase, dbase, mbase), 0) for name, build in (
@@ -373,6 +512,10 @@ def fixtures(width, ibase, dbase, mbase):
         ("reset-retains-image", reset_programs))]
     cases.append(("busy-uart", busy_program(width, ibase, dbase, mbase), 1))
     cases.extend((name, programs, 0) for name, programs in ordering_programs(width, ibase, dbase, mbase))
+    cases.extend((name, build(width, ibase, dbase, mbase), 0) for name, build in (
+        ("forward-alu", forwarding_alu_program), ("forward-stores", forwarding_store_program),
+        ("forward-load-wb", forwarding_load_program), ("forward-branches", forwarding_branch_program),
+        ("forward-jumps", forwarding_jump_program), ("forward-word", forwarding_word_program)))
     return cases
 
 
@@ -444,7 +587,14 @@ def main():
                     output = run(f"{stem}-{core}", ["vvp", str(executables[core]), f"+TRACE={trace}", *common])
                     check_output(output, trace.read_text(encoding="utf-8"), programs)
                     if core == "pipe":
-                        for cycles, retired in re.findall(r"^PIPE_CYCLES RUN=\d+ CYCLES=(\d+) RETIRED=(\d+)$", output, re.MULTILINE):
+                        cycle_rows = re.findall(r"^PIPE_CYCLES RUN=(\d+) CYCLES=(\d+) RETIRED=(\d+)$",
+                                                output, re.MULTILINE)
+                        if len(cycle_rows) != len(programs):
+                            raise RuntimeError(f"{stem}: missing or duplicate pipeline cycle summary")
+                        for run_id, ((run_number, cycles, retired), program) in enumerate(zip(cycle_rows, programs), 1):
+                            if (int(run_number) != run_id or int(retired) != len(program.trace)
+                                    or int(cycles) < int(retired) + 4):
+                                raise RuntimeError(f"{stem}: inconsistent pipeline cycle summary")
                             total_cycles += int(cycles)
                             total_retired += int(retired)
                 results.append({"config": config, "case": name, "runs": len(programs),

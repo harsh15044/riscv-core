@@ -30,8 +30,8 @@ module soc_top #(
     localparam [XLEN-1:0] TOHOST_ADDR = MMIO_BASE + 'h10;
 
     //addresses and sizes use one extra bit so no range check can wrap around.
-    localparam [31:0] IMEM_BYTES32 = IMEM_BYTES;
-    localparam [31:0] DMEM_BYTES32 = DMEM_BYTES;
+    localparam [31:0] IMEM_BYTES32 = IMEM_BYTES + 32'd0;
+    localparam [31:0] DMEM_BYTES32 = DMEM_BYTES + 32'd0;
     localparam [XLEN:0] IMEM_SIZE = {{(XLEN-31){1'b0}}, IMEM_BYTES32};
     localparam [XLEN:0] DMEM_SIZE = {{(XLEN-31){1'b0}}, DMEM_BYTES32};
     localparam [XLEN:0] MMIO_SIZE = {{(XLEN-6){1'b0}}, 7'd64};
