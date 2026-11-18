@@ -513,8 +513,38 @@ the original read is used. An invalid consumer selects the original reads on bot
 
 The corrected values feed ALU operand selection, branch comparison, JALR base calculation and
 store-data capture, including TOHOST status. Load addresses are never forwarded from EX/MEM;
-loads can forward their final extracted/extended value from MEM/WB. Until load-use stalls are
-implemented, a dependent instruction needs at least one intervening instruction after a load.
+loads can forward their final extracted/extended value from MEM/WB. An immediate dependent
+instruction waits one cycle through the load-use detector below, then uses this WB path.
+
+## Load-use detection — module name: hazard_unit
+
+Combinational control for a load in EX followed by a dependent instruction in ID. No clock,
+reset or XLEN parameter; register numbers have the same five-bit width in both core variants.
+
+| Port | Direction | Width | Meaning |
+|---|---|---|---|
+| id_valid | Input | 1 | ID contains an instruction |
+| id_uses_rs1, id_uses_rs2 | Input | 1 each | Decoder says which sources are actually read |
+| id_rs1, id_rs2 | Input | 5 each | ID source register numbers |
+| ex_valid, ex_mem_read, ex_reg_write | Input | 1 each | EX contains a load that writes a register |
+| ex_rd | Input | 5 | EX destination register |
+| pc_stall, ifid_stall | Output | 1 each | Hold PC and the instruction waiting in IF/ID |
+| idex_flush | Output | 1 | Insert a bubble into ID/EX |
+
+All three outputs assert together when a valid EX load writes a nonzero destination matching
+a used source of the valid ID instruction. Unused instruction fields and writes to x0 do not
+stall. Store addresses and store data both follow this rule.
+
+The core holds PC and IF/ID, clears ID/EX valid and controls, and lets EX/MEM and MEM/WB advance.
+On the next cycle the waiting instruction can enter EX while the load reaches WB; existing
+MEM/WB forwarding supplies the extracted, extended load value, or zero for a refused load.
+One bubble suffices for the current fixed-latency memory interface. A load with one intervening
+independent instruction needs no stall.
+
+Reset, branch redirects and completion retain priority in core_pipe. A flush overrides an
+IF/ID hold; an older accepted TOHOST completion also removes the younger load in EX.
+The detector's idex_flush is a load-use request, combined with those existing flush conditions
+inside the core. It does not freeze older stages or change the core's external ports.
 
 ## System top level — module name: soc_top
 

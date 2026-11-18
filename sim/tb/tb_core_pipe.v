@@ -42,6 +42,12 @@ module tb_core_pipe;
     integer switches, uart_busy, uart_count, store_count;
     integer run_id, runs, cycles, retired, max_cycles, expected_illegal, expected_error, expected_reason;
     integer pending_seen;
+    integer load_stalls, cancelled_loaduses, reset_stalls, reset_on_load_use, reset_wait;
+    reg want_load_use;
+    reg [XLEN-1:0] held_pc, held_id_pc, advancing_pc, advancing_address;
+    reg [31:0] held_instr, advancing_instr;
+    reg held_fetch_err;
+    reg [4:0] advancing_rd;
     reg [31:0] expected_status;
     integer index, handle, trace_fd, ignored, freeze;
     reg [63:0] expected_order;
@@ -154,8 +160,62 @@ module tb_core_pipe;
         end
     endtask
 
+    //check the actual edge: the consumer stays in ID, a bubble enters EX, and the load advances.
+    always @(posedge clk) begin
+        if (rst) begin
+            load_stalls = 0;
+            cancelled_loaduses = 0;
+            if (dut.load_use_flush === 1'b1) begin
+                reset_stalls = reset_stalls + 1;
+                #1;
+                if ((imem_addr !== RESET_PC) || dut.ifid_valid || dut.idex_valid ||
+                    dut.exmem_valid || dut.memwb_valid || completed || completion_pending || dmem_valid)
+                    fail("reset lost priority over load-use stall");
+            end
+        end else begin
+            want_load_use = dut.idex_valid && dut.idex_mem_read && dut.idex_reg_write &&
+                            (dut.idex_rd != 0) && dut.ifid_valid &&
+                            ((dut.id_uses_rs1 && (dut.ifid_instr[19:15] == dut.idex_rd)) ||
+                             (dut.id_uses_rs2 && (dut.ifid_instr[24:20] == dut.idex_rd)));
+            if ({dut.pc_stall, dut.ifid_hold, dut.load_use_flush} !== {3{want_load_use}})
+                fail("incorrect load-use request");
+            if (want_load_use) begin
+                if (dut.fetch_stop || dut.front_flush) begin
+                    cancelled_loaduses = cancelled_loaduses + 1;
+                    #1;
+                    if (dut.ifid_valid || dut.idex_valid || dut.exmem_valid)
+                        fail("completion lost priority over load-use stall");
+                end else begin
+                    load_stalls = load_stalls + 1;
+                    held_pc = imem_addr;
+                    held_id_pc = dut.ifid_pc;
+                    held_instr = dut.ifid_instr;
+                    held_fetch_err = dut.ifid_fetch_err;
+                    advancing_pc = dut.idex_pc;
+                    advancing_instr = dut.idex_instr;
+                    advancing_rd = dut.idex_rd;
+                    advancing_address = dut.ex_result;
+                    #1;
+                    if ((imem_addr !== held_pc) || (dut.ifid_valid !== 1'b1) ||
+                        (dut.ifid_pc !== held_id_pc) || (dut.ifid_instr !== held_instr) ||
+                        (dut.ifid_fetch_err !== held_fetch_err))
+                        fail("PC or IF/ID changed during load-use hold");
+                    if ({dut.idex_valid, dut.idex_fetch_err, dut.idex_illegal, dut.idex_branch,
+                         dut.idex_jal, dut.idex_jalr, dut.idex_mem_read, dut.idex_mem_write,
+                         dut.idex_reg_write, dut.idex_halt} !== 10'b0)
+                        fail("load-use bubble retained an instruction or side effect");
+                    if ((dut.exmem_valid !== 1'b1) || !dut.exmem_mem_read || !dut.exmem_reg_write ||
+                        (dut.exmem_pc !== advancing_pc) || (dut.exmem_instr !== advancing_instr) ||
+                        (dut.exmem_rd !== advancing_rd) || (dut.exmem_ex_result !== advancing_address))
+                        fail("load failed to advance during load-use hold");
+                end
+            end
+        end
+    end
+
     initial begin
         run_id = 0; cycles = 0; trace_fd = 0;
+        load_stalls = 0; cancelled_loaduses = 0; reset_stalls = 0; reset_on_load_use = 0;
         runs = 1; max_cycles = 10000; switches = 0; uart_busy = 0;
         expected_illegal = 0; expected_error = 0;
         expected_reason = 1; expected_status = 1;
@@ -167,6 +227,7 @@ module tb_core_pipe;
         ignored = $value$plusargs("EXPECT_ERROR=%d", expected_error);
         ignored = $value$plusargs("EXPECT_REASON=%d", expected_reason);
         ignored = $value$plusargs("EXPECT_STATUS=%h", expected_status);
+        ignored = $value$plusargs("RESET_ON_LOAD_USE=%d", reset_on_load_use);
         if (((XLEN != 32) && (XLEN != 64)) || (IMEM_BYTES <= 0) || (DMEM_BYTES <= 0) ||
             (IMEM_BYTES % B) || (DMEM_BYTES % B) || (IMEM_BASE % B) || (DMEM_BASE % B) ||
             (MMIO_BASE % 64) || (RESET_PC % 4) || ({1'b0, RESET_PC} < {1'b0, IMEM_BASE}) ||
@@ -179,6 +240,7 @@ module tb_core_pipe;
             ((uart_busy != 0) && (uart_busy != 1)) ||
             ((expected_illegal != 0) && (expected_illegal != 1)) ||
             ((expected_error != 0) && (expected_error != 1)) ||
+            ((reset_on_load_use != 0) && (reset_on_load_use != 1)) ||
             (expected_reason < 1) || (expected_reason > 3)) fail("invalid run options");
 
         // Initialise only once: reset-only repeats deliberately retain RAM.
@@ -206,6 +268,7 @@ module tb_core_pipe;
         end
 
         for (run_id = 1; run_id <= runs; run_id = run_id + 1) begin
+            reset_stalls = 0;
             rst = 1;
             repeat (2) @(negedge clk);
             if ((completed !== 0) || (dut.retire_valid !== 0) || (dmem_valid !== 0) ||
@@ -213,6 +276,25 @@ module tb_core_pipe;
                 fail("reset did not clear CPU state");
             for (index = 0; index < 32; index = index + 1)
                 if (dut.regs.registers[index] !== {XLEN{1'b0}}) fail("reset did not clear registers");
+            if (reset_on_load_use) begin
+                //restart at the first dependency, before its stall edge; RAM is not reloaded.
+                rst = 0;
+                begin : find_load_use
+                    for (reset_wait = 0; reset_wait < max_cycles; reset_wait = reset_wait + 1) begin
+                        @(negedge clk);
+                        if (dut.load_use_flush === 1'b1) disable find_load_use;
+                    end
+                    fail("no load-use request before reset timeout");
+                end
+                rst = 1;
+                repeat (2) @(negedge clk);
+                if ((reset_stalls != 1) || (imem_addr !== RESET_PC) || dut.ifid_valid ||
+                    dut.idex_valid || dut.exmem_valid || dut.memwb_valid || dut.retire_valid ||
+                    illegal_seen || access_error || completed || completion_pending || dmem_valid)
+                    fail("reset did not clear interrupted load-use sequence");
+                for (index = 0; index < 32; index = index + 1)
+                    if (dut.regs.registers[index] !== {XLEN{1'b0}}) fail("reset did not clear registers");
+            end
             rst = 0; cycles = 0; retired = 0; expected_order = 0; pending_seen = 0;
             begin : execute
                 forever begin
@@ -272,6 +354,8 @@ module tb_core_pipe;
                 else $display("CPU_OUTCOME RUN=%0d PROTOCOL_ERROR", run_id);
             end else $display("CPU_OUTCOME RUN=%0d HALTED", run_id);
             $display("PIPE_CYCLES RUN=%0d CYCLES=%0d RETIRED=%0d", run_id, cycles, retired);
+            $display("PIPE_HAZARDS RUN=%0d STALLS=%0d CANCELLED=%0d RESETS=%0d",
+                     run_id, load_stalls, cancelled_loaduses, reset_stalls);
             $display("CPU_RESULT RUN=%0d XLEN=%0d RETIRED=%0d REASON=%0d STATUS=%h ILLEGAL=%0d ERROR=%0d LEDS=%h UART=%0d STORES=%0d WORDS=%0d",
                 run_id, XLEN, retired, completion_reason, completion_status, illegal_seen, access_error,
                 leds, uart_count, store_count, DWORDS);

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check spaced baseline programs and dependent programs with EX forwarding.
+"""Check baseline programs, EX forwarding and one-cycle load-use stalls.
 
 Every program also runs on the verified single-cycle core with the same expected results, so the
 expectations are checked independently and both cores must agree record by record.
@@ -19,7 +19,7 @@ from test_cpu import RTL as SINGLE_RTL  # noqa: E402
 
 OUT = ROOT / "build" / "core_pipe"
 BLOCKS = tuple(path for path in SINGLE_RTL if path != "rtl/core/core_single.v")
-PIPE_RTL = (*BLOCKS, "rtl/core/forward_unit.v", "rtl/core/core_pipe.v")
+PIPE_RTL = (*BLOCKS, "rtl/core/forward_unit.v", "rtl/core/hazard_unit.v", "rtl/core/core_pipe.v")
 SOURCES = (*PIPE_RTL, "rtl/core/core_single.v", "rtl/core/rv_defs.vh", "sim/tb/tb_core_pipe.v",
            "sim/tb/tb_cpu.v", "scripts/test_core_pipe.py", "scripts/test_cpu.py")
 NOP = 0x00000013
@@ -502,6 +502,208 @@ def forwarding_word_program(width, ibase, dbase, mbase):
     return [p]
 
 
+def load_use_sizes_program(width, ibase, dbase, mbase):
+    p = Program(width, ibase, dbase, mbase)
+    p.constant(1, dbase)
+    pattern = 0x87658080 if width == 32 else 0xFEDCBA9887658080
+    p.constant(2, pattern)
+    p.store(0, 1, 2, 2 if width == 32 else 3, dbase, pattern)
+    p.emit(ins_i(9, 0, 0, 7), rd=7, value=9)
+    cases = [(0, -128), (4, 128), (1, -32640), (5, 32896), (2, signed(0x87658080, 32))]
+    if width == 64:
+        cases.extend(((6, 0x87658080), (3, signed(pattern, 64))))
+    for index, (funct3, value) in enumerate(cases):
+        p.load(0, 1, 5, funct3, value)
+        rs1, rs2 = ((5, 7), (7, 5), (5, 5))[index % 3]
+        p.emit(ins_r(0, rs2, rs1, 0, 6), rd=6, value=value * 2 if rs1 == rs2 else value + 9)
+    p.load_stalls = len(cases)
+    if width == 64:
+        p.load(0, 1, 5, 2, signed(0x87658080, 32))
+        p.emit(ins_i(1, 5, 0, 6, 0x1b), rd=6, value=signed(0x87658081, 32))
+        p.load_stalls += 1
+    p.finish()
+    return [p]
+
+
+def load_use_chain_program(width, ibase, dbase, mbase):
+    p = Program(width, ibase, dbase, mbase)
+    p.constant(1, dbase)
+    p.constant(2, 37)
+    p.store(0, 1, 2, 2, dbase, 37)
+    p.store(64, 1, 2, 2, dbase + 64, 37)
+    p.constant(3, dbase + 64)
+    p.store(8, 1, 3, 2 if width == 32 else 3, dbase + 8, dbase + 64)
+    p.emit(ins_i(99, 0, 0, 5), rd=5, value=99)
+    p.load(0, 1, 5, 2, 37)
+    p.emit(ins_i(1, 5, 0, 6), rd=6, value=38)          # newer load beats the older x5 write
+    p.load(8, 1, 5, 2 if width == 32 else 3, dbase + 64)
+    p.load(0, 5, 6, 2, 37)                            # loaded pointer is the next load's base
+    p.emit(ins_r(0, 6, 6, 0, 7), rd=7, value=74)      # consecutive dependencies, two separate bubbles
+    p.load(0, 1, 8, 2, 37)
+    p.load(0, 1, 8, 2, 37)                            # matching destination alone must not stall
+    p.emit(ins_i(1, 8, 0, 8), rd=8, value=38)
+    p.load_stalls = 4
+    p.finish()
+    return [p]
+
+
+def load_use_store_program(width, ibase, dbase, mbase):
+    p = Program(width, ibase, dbase, mbase)
+    p.constant(1, dbase)
+    p.constant(20, mbase)
+    p.constant(2, 86)
+    p.store(0, 1, 2, 2, dbase, 86)
+    p.constant(3, dbase + 96)
+    p.store(8, 1, 3, 2 if width == 32 else 3, dbase + 8, dbase + 96)
+    p.constant(4, 1)
+    p.store(16, 1, 4, 2, dbase + 16, 1)
+    p.store(0, 20, 2, 0, mbase, 86)                    # older UART store must happen once during the stall
+    p.load(0, 1, 5, 2, 86)
+    p.emit(ins_i(1, 5, 0, 6), rd=6, value=87)
+    sizes = [(0, 65), (1, 66), (2, 68)] + ([(3, 72)] if width == 64 else [])
+    for size, offset in sizes:
+        p.load(0, 1, 5, 2, 86)
+        p.store(offset, 1, 5, size, dbase + offset, 86)
+    p.load(8, 1, 5, 2 if width == 32 else 3, dbase + 96)
+    p.store(0, 5, 2, 2, dbase + 96, 86)                # load -> store address
+    p.load(8, 1, 5, 2 if width == 32 else 3, dbase + 96)
+    p.store(0, 5, 5, 2, dbase + 96, dbase + 96)       # same loaded register is address and data
+    p.load(0, 1, 5, 2, 86)
+    p.store(0, 20, 5, 0, mbase, 86)
+    p.load(0, 1, 5, 2, 86)
+    p.store(8, 20, 5, 2, mbase + 8, 86)
+    p.load(16, 1, 5, 2, 1)
+    p.store(16, 20, 5, 2, mbase + 16, 1, reason=1)     # load -> completing TOHOST store
+    p.words.extend((ins_s(0, 5, 20, 0), ILLEGAL))
+    p.load_stalls = len(sizes) + 6
+    return [p]
+
+
+def load_use_branch_program(width, ibase, dbase, mbase):
+    p = Program(width, ibase, dbase, mbase)
+    p.constant(1, dbase)
+    cases = ((0, 3, 3, True), (0, 3, 4, False), (1, 3, 4, True), (1, 3, 3, False),
+             (4, -1, 1, True), (4, 1, -1, False), (5, 1, -1, True), (5, -1, 1, False),
+             (6, 1, -1, True), (6, -1, 1, False), (7, -1, 1, True), (7, 1, -1, False))
+    for index, (funct3, a, b, taken) in enumerate(cases):
+        load_rd, load_value = (5, a) if index % 2 == 0 else (6, b)
+        other_rd, other_value = (6, b) if load_rd == 5 else (5, a)
+        p.emit(ins_i(other_value, 0, 0, other_rd), rd=other_rd, value=other_value)
+        p.emit(ins_i(load_value, 0, 0, 2), rd=2, value=load_value)
+        p.store(0, 1, 2, 2, dbase, load_value)
+        p.load(0, 1, load_rd, 2, load_value)
+        branch = len(p.words)
+        p.emit(ins_b(12, 6, 5, funct3), target=branch + 3 if taken else None)
+        if taken:
+            p.words.extend((ins_s(0, 5, 1, 2), EBREAK))
+        else:
+            p.emit(ins_i(index, 0, 0, 7), rd=7, value=index)
+            p.emit(NOP)
+    p.load(0, 1, 5, 2, -1)
+    branch = len(p.words)
+    p.emit(ins_b(12, 5, 5, 0), target=branch + 3)      # both branch operands use the load
+    p.words.extend((ILLEGAL, ECALL))
+    p.load_stalls = len(cases) + 1
+    p.finish()
+    return [p]
+
+
+def load_use_jump_program(width, ibase, dbase, mbase):
+    p = Program(width, ibase, dbase, mbase)
+    p.constant(1, dbase)
+    pos = len(p.words)
+    target = pos + 7
+    p.emit((8 << 7) | 0x17, rd=8, value=ibase + 4 * pos)
+    p.emit(ins_i(4 * (target - pos) + 1, 8, 0, 8), rd=8, value=ibase + 4 * target + 1)
+    p.store(0, 1, 8, 2 if width == 32 else 3, dbase, ibase + 4 * target + 1)
+    p.load(0, 1, 8, 2 if width == 32 else 3, ibase + 4 * target + 1)
+    jump = len(p.words)
+    p.emit(ins_i(0, 8, 0, 8, 0x67), rd=8, value=ibase + 4 * (jump + 1), target=target)
+    p.words.extend((ECALL, ILLEGAL))                    # bit 0 clears; rd == loaded rs1
+    p.emit(ins_i(0, 8, 0, 9), rd=9, value=ibase + 4 * (jump + 1))
+    p.load_stalls = 1
+    p.finish()
+    return [p]
+
+
+def load_use_independent_program(width, ibase, dbase, mbase):
+    p = Program(width, ibase, dbase, mbase)
+    p.constant(1, dbase)
+    p.constant(2, 42)
+    p.store(0, 1, 2, 2, dbase, 42)
+    p.load(0, 1, 0, 2, 0)
+    p.emit(ins_r(0, 0, 0, 0, 6), rd=6, value=0)
+    p.load(0, 1, 5, 2, 42)
+    p.emit(ins_i(5, 0, 0, 6), rd=6, value=5)          # immediate bits match rd, unused rs2
+    upper = (5 << 20) | (5 << 15)
+    for opcode in (0x37, 0x17):
+        p.load(0, 1, 5, 2, 42)
+        pos = len(p.words)
+        p.emit(upper | (6 << 7) | opcode, rd=6,
+               value=upper + (ibase + 4 * pos if opcode == 0x17 else 0))
+    p.load(0, 1, 5, 2, 42)
+    p.emit(ins_i(5, 5, 7, 6, 3))                      # illegal load: no sources, no producer
+    p.emit(ins_i(1, 5, 0, 6), rd=6, value=43)
+    p.illegal = 1
+    p.load(0, 1, 5, 2, 42)
+    p.load(0, 1, 7, 2, 42)                            # two independent loads
+    p.emit(ins_i(1, 5, 0, 6), rd=6, value=43)          # one instruction gap: WB forwarding only
+    p.load(0, 1, 8, 2, 42)
+    jump = len(p.words)
+    p.emit(0x0080006f | (9 << 7), rd=9, value=ibase + 4 * (jump + 1), target=jump + 2)
+    p.words.append(EBREAK)                             # JAL's unused rs2 field is 8
+    p.load(0, 1, 5, 2, 42)
+    p.finish(2, 0)                                    # ECALL does not use x5
+    p.load_stalls = 0
+    return [p]
+
+
+def load_use_error_program(width, ibase, dbase, mbase):
+    p = Program(width, ibase, dbase, mbase)
+    p.constant(1, dbase)
+    p.constant(20, mbase)
+    p.constant(5, 99)
+    p.load(1, 1, 5, 2, 0)
+    p.emit(ins_i(1, 5, 0, 6), rd=6, value=1)
+    p.constant(3, dbase + 16384)
+    p.load(0, 3, 7, 2, 0)
+    p.emit(ins_r(0, 7, 7, 0, 8), rd=8, value=0)
+    p.load(8, 20, 9, 0, 0)                             # unsupported MMIO byte read
+    p.emit(ins_i(2, 9, 0, 10), rd=10, value=2)
+    p.load(1, 1, 0, 2, 0)                             # still an access error, never an x0 dependency
+    p.emit(ins_r(0, 0, 0, 0, 11), rd=11, value=0)
+    p.error = 1
+    p.load_stalls = 3
+    p.finish()
+    return [p]
+
+
+def load_use_completion_program(width, ibase, dbase, mbase):
+    p = Program(width, ibase, dbase, mbase)
+    p.constant(1, dbase)
+    p.constant(20, mbase)
+    p.constant(28, 1)
+    p.store(16, 20, 28, 2, mbase + 16, 1, reason=1)
+    #TOHOST is in MEM while the younger load is in EX and its consumer is in ID.
+    p.words.extend((ins_i(1, 1, 2, 5, 3), ins_r(0, 5, 5, 0, 6), ins_s(0, 28, 20, 0), ILLEGAL))
+    p.load_stalls = 0
+    p.cancelled_loaduses = 1
+    return [p]
+
+
+def load_use_reset_program(width, ibase, dbase, mbase):
+    p = Program(width, ibase, dbase, mbase)
+    p.constant(1, dbase)
+    p.constant(2, 42)
+    p.store(0, 1, 2, 2, dbase, 42)
+    p.load(0, 1, 5, 2, 42)
+    p.emit(ins_i(1, 5, 0, 6), rd=6, value=43)
+    p.load_stalls = 1
+    p.reset_on_load_use = 1
+    p.finish()
+    return [p]
+
+
 def fixtures(width, ibase, dbase, mbase):
     """(name, programs, UART busy) for every case."""
     cases = [(name, build(width, ibase, dbase, mbase), 0) for name, build in (
@@ -516,6 +718,12 @@ def fixtures(width, ibase, dbase, mbase):
         ("forward-alu", forwarding_alu_program), ("forward-stores", forwarding_store_program),
         ("forward-load-wb", forwarding_load_program), ("forward-branches", forwarding_branch_program),
         ("forward-jumps", forwarding_jump_program), ("forward-word", forwarding_word_program)))
+    cases.extend((name, build(width, ibase, dbase, mbase), 0) for name, build in (
+        ("load-use-sizes", load_use_sizes_program), ("load-use-chain", load_use_chain_program),
+        ("load-use-stores", load_use_store_program), ("load-use-branches", load_use_branch_program),
+        ("load-use-jalr", load_use_jump_program), ("load-use-independent", load_use_independent_program),
+        ("load-use-errors", load_use_error_program), ("load-use-completion", load_use_completion_program),
+        ("load-use-reset", load_use_reset_program)))
     return cases
 
 
@@ -555,7 +763,7 @@ def main():
         print("PASS core_pipe: strict lint clean at XLEN=32 and XLEN=64", flush=True)
 
         results, hashes, rejected = [], {}, []
-        total_cycles = total_retired = 0
+        total_cycles = total_retired = total_stalls = total_cancelled = total_resets = 0
         for config, width, ibase, dbase, mbase in CONFIGS:
             maps = [f"XLEN={width}", f"IMEM_BASE={width}'h{ibase:x}", f"DMEM_BASE={width}'h{dbase:x}",
                     f"MMIO_BASE={width}'h{mbase:x}"]
@@ -584,21 +792,47 @@ def main():
                 for core in ("pipe", "single"):
                     trace = OUT / f"{stem}-{core}.trace"
                     trace.unlink(missing_ok=True)
-                    output = run(f"{stem}-{core}", ["vvp", str(executables[core]), f"+TRACE={trace}", *common])
+                    reset_option = ["+RESET_ON_LOAD_USE=1"] if core == "pipe" and getattr(p0, "reset_on_load_use", 0) else []
+                    output = run(f"{stem}-{core}", ["vvp", str(executables[core]), f"+TRACE={trace}",
+                                                   *common, *reset_option])
                     check_output(output, trace.read_text(encoding="utf-8"), programs)
                     if core == "pipe":
                         cycle_rows = re.findall(r"^PIPE_CYCLES RUN=(\d+) CYCLES=(\d+) RETIRED=(\d+)$",
                                                 output, re.MULTILINE)
                         if len(cycle_rows) != len(programs):
                             raise RuntimeError(f"{stem}: missing or duplicate pipeline cycle summary")
+                        hazard_rows = re.findall(r"^PIPE_HAZARDS RUN=(\d+) STALLS=(\d+) CANCELLED=(\d+) RESETS=(\d+)$",
+                                                 output, re.MULTILINE)
+                        if len(hazard_rows) != len(programs):
+                            raise RuntimeError(f"{stem}: missing or duplicate pipeline hazard summary")
                         for run_id, ((run_number, cycles, retired), program) in enumerate(zip(cycle_rows, programs), 1):
                             if (int(run_number) != run_id or int(retired) != len(program.trace)
                                     or int(cycles) < int(retired) + 4):
                                 raise RuntimeError(f"{stem}: inconsistent pipeline cycle summary")
+                            expected_hazards = (run_id, getattr(program, "load_stalls", 0),
+                                                getattr(program, "cancelled_loaduses", 0),
+                                                getattr(program, "reset_on_load_use", 0))
+                            if tuple(map(int, hazard_rows[run_id - 1])) != expected_hazards:
+                                raise RuntimeError(f"{stem}: wrong stall/cancellation/reset count: "
+                                                   f"{hazard_rows[run_id - 1]}, expected {expected_hazards}")
+                            if hasattr(program, "load_stalls"):
+                                redirects = sum((packet[2] & 127) in (0x6f, 0x67) or
+                                                ((packet[2] & 127) == 0x63 and packet[3] != packet[1] + 4)
+                                                for packet in program.trace)
+                                expected_cycles = len(program.trace) + 4 + program.load_stalls + 2 * redirects
+                                if int(cycles) != expected_cycles:
+                                    raise RuntimeError(f"{stem}: {cycles} cycles, expected {expected_cycles}")
                             total_cycles += int(cycles)
                             total_retired += int(retired)
+                            total_stalls += expected_hazards[1]
+                            total_cancelled += expected_hazards[2]
+                            total_resets += expected_hazards[3]
                 results.append({"config": config, "case": name, "runs": len(programs),
-                                "retired": sum(len(p.trace) for p in programs), "result": "PASS"})
+                                "retired": sum(len(p.trace) for p in programs),
+                                "load_stalls": sum(getattr(p, "load_stalls", 0) for p in programs),
+                                "cancelled_loaduses": sum(getattr(p, "cancelled_loaduses", 0) for p in programs),
+                                "reset_stalls": sum(getattr(p, "reset_on_load_use", 0) for p in programs),
+                                "result": "PASS"})
                 if name == "alu":
                     run(f"{stem}-timeout", ["vvp", str(executables["pipe"]), *common, "+MAX_CYCLES=5"], failure="FAIL PIPE")
                     rejected.append(f"{stem}-timeout")
@@ -614,10 +848,13 @@ def main():
 
         summary = {"tools": versions, "results": results, "rejected": rejected, "fixture_sha256": hashes,
                    "cycles": total_cycles, "retired": total_retired,
+                   "load_stalls": total_stalls, "cancelled_loaduses": total_cancelled, "reset_stalls": total_resets,
                    "sha256": {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in SOURCES}}
         (OUT / "results.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
         print(f"PASS core_pipe: {sum(r['runs'] for r in results)} image runs, {total_retired} retired records "
               f"in {total_cycles} cycles; {len(rejected)} rejected invalid runs")
+        print(f"PASS load-use: {total_stalls} one-cycle stalls, {total_cancelled} completion overrides, "
+              f"{total_resets} resets during a dependency")
         print("Logs, images and traces: build/core_pipe/")
         return 0
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:

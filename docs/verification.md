@@ -571,7 +571,8 @@ retention runs twice, giving 24 runs per map. Pipeline fixtures add arithmetic c
 newest-writer priority, x0, LUI/AUIPC, RAM/MMIO store operands,
 load results forwarded from WB, every branch condition, JAL/JALR and RV64 sign-extended word
 results. Each runs on both cores against supplied full retirement and final-state expectations.
-Existing spaced programs remain. Immediate load-use stalls are a separate implementation step.
+Existing spaced programs remain. These counts describe the forwarding snapshot; load-use
+coverage is added below.
 
 Both runners pass from a project-only directory with spaces, invoked from another working
 directory. Nine faulty-copy checks are rejected: forwarding x0, forwarding a load address,
@@ -590,3 +591,40 @@ python3 scripts/test_core_pipe.py
 
 On Windows, use `python` instead of `python3`; both runners invoke Ubuntu WSL automatically.
 Logs and results are saved in `build/forward_unit/` and `build/core_pipe/`.
+
+## Load-use stalls
+
+### Results
+
+The detector passes **2,097,168 hold/bubble checks**, including every source-register pair,
+destination and valid/use/load/write combination, plus sixteen named cases. Strict lint is clean.
+The expanded pipeline suite passes **132 runs**, **7,154 retirement records** in **8,138 cycles**
+across both widths and default/relocated maps. Each image also passes on core_single against
+the same supplied trace, register, RAM and I/O expectations. All 12 invalid runs are rejected.
+
+Nine new program groups cover every supported load size and sign/zero extension, arithmetic
+sources, consecutive dependencies, newest-writer priority, store addresses/data, UART/LED/TOHOST
+writes, all six branch conditions and JALR. Independent instructions, one-instruction gaps, x0,
+unused fields and illegal loads cause no false stalls. Refused and misaligned loads forward zero.
+
+Cycle-level checks confirm **152 one-cycle stalls**: PC and IF/ID hold, ID/EX becomes a bubble,
+and the load advances. Exact cycle totals include only pipeline fill, the expected stalls and
+taken redirects. Four older TOHOST completions override a dependency; four resets interrupt a
+dependency and restart without reloading RAM. No instruction or accepted store is duplicated.
+The complete existing module, single-cycle CPU, UART, MMIO, SoC and forwarding regression passes;
+configured strict RTL lint is clean. Tools: Icarus/vvp **12.0**, Verilator **5.020** through Ubuntu WSL.
+
+Both runners also pass from a project-only directory with spaces, invoked from another working
+directory. Twelve faulty copies are rejected: false x0/unused-source/invalid-producer stalls,
+missing rs2 detection, broken PC or IF/ID holds, missing bubble/load advance, incorrect completion
+or reset priority, and stale WB operands at both widths.
+
+### How to reproduce
+
+```sh
+python3 scripts/test_hazard_unit.py
+python3 scripts/test_core_pipe.py
+```
+
+On Windows, use `python` instead of `python3`; both runners invoke Ubuntu WSL automatically.
+Logs and results are saved in `build/hazard_unit/` and `build/core_pipe/`.

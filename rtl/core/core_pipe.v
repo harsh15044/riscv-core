@@ -47,7 +47,7 @@ module core_pipe #(
     wire [XLEN-1:0] ex_target;
     wire fetch_stop;
     wire front_flush;
-    wire ifid_hold = 1'b0;
+    wire pc_stall, ifid_hold, load_use_flush;
 
     wire idex_flush;
     wire wb_reg_write;
@@ -78,7 +78,7 @@ module core_pipe #(
             ifid_fetch_err <= 1'b0;
         end else begin
             if(ex_redirect) pc <= ex_target;
-            else if (!fetch_stop && !ifid_hold) pc <= pc_increased;
+            else if (!fetch_stop && !pc_stall) pc <= pc_increased;
 
             //flush(highest priority)
             if(front_flush || fetch_stop) begin
@@ -472,11 +472,19 @@ module core_pipe #(
     end
 
     // ---- pipeline control ----
+    hazard_unit load_use (
+        .id_valid(ifid_valid), .id_uses_rs1(id_uses_rs1), .id_uses_rs2(id_uses_rs2),
+        .id_rs1(id_rs1), .id_rs2(id_rs2), .ex_valid(idex_valid),
+        .ex_mem_read(idex_mem_read), .ex_reg_write(idex_reg_write), .ex_rd(idex_rd),
+        .pc_stall(pc_stall), .ifid_stall(ifid_hold), .idex_flush(load_use_flush)
+    );
+
     //a halt in EX or a completing store in MEM stops fetching and removes all younger work;
     //a taken branch or jump removes the two wrong-path instructions behind it.
     assign fetch_stop = ex_halt || mem_complete || pending || completed;
     assign front_flush = ex_redirect;
-    assign idex_flush = ex_redirect || fetch_stop;
+    //flush beats a hold; older completion still removes a younger EX load and its consumer.
+    assign idex_flush = ex_redirect || fetch_stop || load_use_flush;
 
     //source register numbers are kept for the forwarding unit added in step 2.3.
     wire unused_forwarding = &{1'b0, idex_rs1, idex_rs2};
