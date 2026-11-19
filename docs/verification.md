@@ -728,3 +728,42 @@ python3 scripts/test_core_pipe.py
 python3 scripts/test_m_core.py
 python3 scripts/compare_traces.py build/m_core/rv32-back-to-back-single.trace build/m_core/rv32-back-to-back-pipe.trace
 ```
+
+## Selectable pipelined system and serial output
+
+### Results
+
+The selectable SoC passes **158 image runs** with **422 decoded UART bytes**: 152 pipeline
+runs across base-I/IM, both widths and default/relocated maps, plus six single-cycle IM
+simulation-reference runs. The original single-cycle base-I suite also passes all **60 runs**
+and **204 UART bytes**. Configured strict lint is clean for both selections and M settings.
+
+Programs check real instruction/data memories, UART bit timing, LED/switch registers, refused
+accesses, completion and reset-only reruns. The M cases require **60 starts**, exact wait counts,
+reset during busy division, and cancellation of younger work after TOHOST. A serial sequence
+sends an older byte while division runs, then sends computed results: extra or repeated UART
+writes fail the byte-count/state checks. RAM writes, word extension and peripheral reset are
+also checked. ECALL/TOHOST stop the CPU while an accepted UART byte finishes transmission.
+
+Image parameters and runtime images both work; serial reruns also pass with the **434-cycle**
+UART bit divider. M-disabled instructions remain illegal. All **28 invalid runs** are rejected,
+including missing images, timeout, unexpected diagnostics and invalid selection flags.
+
+A project-only copy passes the full matrix from another working directory with spaces in its
+path. Ten faulty RTL/testbench copies are rejected across both widths: disabled M wiring,
+wrong RAM data, wrong MMIO offset, disconnected peripheral reset and omitted UART drain.
+Four corrupted checker inputs are rejected: wrong/missing serial byte and wrong/missing M
+protocol summary. All eighteen current module/system result groups match their source hashes.
+
+Pipeline IM elaborates with SYNTHESIS defined at both widths. This is an elaboration check;
+Vivado synthesis, timing/resource measurements and physical board operation remain pending.
+
+### How to reproduce
+
+```sh
+python3 scripts/test_soc.py
+python3 scripts/test_soc_pipe.py
+```
+
+On Windows use `python`; the runners invoke Ubuntu WSL. Images, traces, UART transcripts,
+configured lint logs and result hashes are regenerated in `build/soc/` and `build/soc_pipe/`.

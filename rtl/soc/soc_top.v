@@ -2,6 +2,8 @@
 
 module soc_top #(
     parameter integer XLEN = 32,
+    parameter integer PIPELINED = 0,
+    parameter integer M_EXT = 0,
     parameter [XLEN-1:0] IMEM_BASE = 0,
     parameter [XLEN-1:0] DMEM_BASE = 'h10000,
     parameter [XLEN-1:0] MMIO_BASE = 'h10000000,
@@ -45,6 +47,7 @@ module soc_top #(
 
     //an invalid memory map stops elaboration: the module named below does not exist.
     localparam BAD_MAP = ((XLEN != 32) && (XLEN != 64)) ||
+        ((PIPELINED != 0) && (PIPELINED != 1)) || ((M_EXT != 0) && (M_EXT != 1)) ||
         (IMEM_BYTES <= 0) || (IMEM_BYTES % 4 != 0) || (DMEM_BYTES <= 0) || (DMEM_BYTES % B != 0) ||
         (IMEM_BASE[1:0] != 2'b00) || (DMEM_BASE[1:0] != 2'b00) ||
         ((XLEN == 64) && DMEM_BASE[2]) || (MMIO_BASE[5:0] != 6'd0) || (RESET_PC[1:0] != 2'b00) ||
@@ -92,15 +95,29 @@ module soc_top #(
 
     /* verilator lint_off PINMISSING */
     //the instruction record is for simulation; testbenches read it inside the core.
-    core_single #(.XLEN(XLEN), .RESET_PC(RESET_PC), .TOHOST_ADDR(TOHOST_ADDR)) cpu (
-        .clk(clk), .rst(rst), .imem_addr(imem_addr), .imem_instr(imem_instr),
-        .imem_access_ok(imem_access_ok), .dmem_valid(dmem_valid), .dmem_write(dmem_write),
-        .dmem_addr(dmem_addr), .dmem_size(dmem_size), .dmem_wdata(dmem_wdata),
-        .dmem_wmask(dmem_wmask), .dmem_rdata(dmem_rdata), .dmem_access_ok(dmem_access_ok),
-        .completion_pending(completion_pending), .completed(completed),
-        .completion_reason(completion_reason), .completion_status(completion_status),
-        .illegal_seen(illegal_seen), .access_error(access_error)
-    );
+    generate
+        if (PIPELINED != 0) begin : gen_pipe
+            core_pipe #(.XLEN(XLEN), .M_EXT(M_EXT), .RESET_PC(RESET_PC), .TOHOST_ADDR(TOHOST_ADDR)) cpu (
+                .clk(clk), .rst(rst), .imem_addr(imem_addr), .imem_instr(imem_instr),
+                .imem_access_ok(imem_access_ok), .dmem_valid(dmem_valid), .dmem_write(dmem_write),
+                .dmem_addr(dmem_addr), .dmem_size(dmem_size), .dmem_wdata(dmem_wdata),
+                .dmem_wmask(dmem_wmask), .dmem_rdata(dmem_rdata), .dmem_access_ok(dmem_access_ok),
+                .completion_pending(completion_pending), .completed(completed),
+                .completion_reason(completion_reason), .completion_status(completion_status),
+                .illegal_seen(illegal_seen), .access_error(access_error)
+            );
+        end else begin : gen_single
+            core_single #(.XLEN(XLEN), .M_EXT(M_EXT), .RESET_PC(RESET_PC), .TOHOST_ADDR(TOHOST_ADDR)) cpu (
+                .clk(clk), .rst(rst), .imem_addr(imem_addr), .imem_instr(imem_instr),
+                .imem_access_ok(imem_access_ok), .dmem_valid(dmem_valid), .dmem_write(dmem_write),
+                .dmem_addr(dmem_addr), .dmem_size(dmem_size), .dmem_wdata(dmem_wdata),
+                .dmem_wmask(dmem_wmask), .dmem_rdata(dmem_rdata), .dmem_access_ok(dmem_access_ok),
+                .completion_pending(completion_pending), .completed(completed),
+                .completion_reason(completion_reason), .completion_status(completion_status),
+                .illegal_seen(illegal_seen), .access_error(access_error)
+            );
+        end
+    endgenerate
     /* verilator lint_on PINMISSING */
 
     imem #(.XLEN(XLEN), .BASE_ADDR(IMEM_BASE), .DEPTH(IMEM_BYTES / 4), .INIT(IMEM_INIT)) instruction_mem (

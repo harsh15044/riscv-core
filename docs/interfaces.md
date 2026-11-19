@@ -612,12 +612,17 @@ core_pipe and the registered/iterative unit. M_EXT=0 single-cycle hardware remai
 
 ## System top level — module name: soc_top
 
-Connects the single-cycle core, instruction memory, data memory and the MMIO block, and decides which
-region every address belongs to. The same module is used in simulation and in the FPGA build.
+Connects the selected core, instruction memory, data memory and the MMIO block, and decides which
+region every address belongs to. Set PIPELINED=1 and M_EXT=1 for the pipelined IM system.
+Defaults preserve the single-cycle base-I system. Both selections share the same buses and devices.
+The single-cycle M-enabled selection is a simulation reference and deliberately fails elaboration
+when SYNTHESIS is defined; hardware IM builds use the pipeline.
 
 | Parameter | Default | Meaning |
 |---|---|---|
 | XLEN | 32 | 32 or 64 |
+| PIPELINED | 0 | 0 selects core_single; 1 selects core_pipe |
+| M_EXT | 0 | 0 keeps base-I decoding; 1 enables M instructions |
 | IMEM_BASE, DMEM_BASE, MMIO_BASE | 0, 0x00010000, 0x10000000 | XLEN-wide region start addresses |
 | RESET_PC | IMEM_BASE | First instruction address |
 | IMEM_BYTES, DMEM_BYTES | 16384 each | Memory capacities |
@@ -645,9 +650,12 @@ records `access_error`, a refused load writes zero and a refused store has no ef
 written only for an accepted store inside DMEM. The core's TOHOST address is `MMIO_BASE + 0x10`.
 
 The parameters are checked when the design is built. Misaligned bases or sizes, a reset address
-outside IMEM, a region past the end of the address space or overlapping regions stop elaboration
+outside IMEM, a region past the end of the address space, overlapping regions or a selection flag
+outside 0/1 stop elaboration
 with an error naming `soc_top_invalid_memory_map_parameters`.
 
 After completion the core stops, but the UART finishes the byte it is sending; wait for
 `uart_busy = 0` before treating the program's output as complete. The core's instruction record
-outputs are left unconnected here; a testbench reads them inside the core instance (`cpu`).
+outputs are left unconnected here; a testbench reads them inside `gen_single.cpu` or `gen_pipe.cpu`.
+Pipeline stalls and flushes may leave cycles without a retirement record. During a multiply/divide
+wait, older stores advance once; holding the younger stages must not repeat RAM or peripheral writes.
