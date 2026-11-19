@@ -516,10 +516,10 @@ store-data capture, including TOHOST status. Load addresses are never forwarded 
 loads can forward their final extracted/extended value from MEM/WB. An immediate dependent
 instruction waits one cycle through the load-use detector below, then uses this WB path.
 
-## Load-use detection — module name: hazard_unit
+## Pipeline hazard control — module name: hazard_unit
 
-Combinational control for a load in EX followed by a dependent instruction in ID. No clock,
-reset or XLEN parameter; register numbers have the same five-bit width in both core variants.
+Combinational control for load-use holds, redirects, halts and completion. No clock or XLEN
+parameter; rst is an input to the control decision, and pipeline state still resets synchronously.
 
 | Port | Direction | Width | Meaning |
 |---|---|---|---|
@@ -528,10 +528,16 @@ reset or XLEN parameter; register numbers have the same five-bit width in both c
 | id_rs1, id_rs2 | Input | 5 each | ID source register numbers |
 | ex_valid, ex_mem_read, ex_reg_write | Input | 1 each | EX contains a load that writes a register |
 | ex_rd | Input | 5 | EX destination register |
+| rst | Input | 1 | Reset overrides all requests |
+| ex_redirect_req, ex_halt | Input | 1 each | Core-qualified valid EX redirect or halt request |
+| mem_complete | Input | 1 | Older accepted nonzero TOHOST store in MEM |
+| completion_pending, completed | Input | 1 each | Stop accepting younger work during/after completion |
+| pc_redirect | Output | 1 | Allow the EX target to replace PC |
 | pc_stall, ifid_stall | Output | 1 each | Hold PC and the instruction waiting in IF/ID |
-| idex_flush | Output | 1 | Insert a bubble into ID/EX |
+| ifid_flush, idex_flush, exmem_flush | Output | 1 each | Clear the corresponding next stage input |
+| fetch_stop | Output | 1 | Fetch is stopped for reset or completion/halt |
 
-All three outputs assert together when a valid EX load writes a nonzero destination matching
+With no higher-priority request, pc_stall, ifid_stall and idex_flush assert when a valid EX load writes a nonzero destination matching
 a used source of the valid ID instruction. Unused instruction fields and writes to x0 do not
 stall. Store addresses and store data both follow this rule.
 
@@ -541,10 +547,21 @@ MEM/WB forwarding supplies the extracted, extended load value, or zero for a ref
 One bubble suffices for the current fixed-latency memory interface. A load with one intervening
 independent instruction needs no stall.
 
-Reset, branch redirects and completion retain priority in core_pipe. A flush overrides an
-IF/ID hold; an older accepted TOHOST completion also removes the younger load in EX.
-The detector's idex_flush is a load-use request, combined with those existing flush conditions
-inside the core. It does not freeze older stages or change the core's external ports.
+Priority is defined in this unit. The core supplies valid-qualified EX requests; a raw EX
+redirect does not itself change PC until pc_redirect is asserted.
+
+| Winning condition | PC action | Cleared next stage inputs |
+|---|---|---|
+| rst, completed, mem_complete or completion_pending | Hold (reset register logic selects RESET_PC) | IF/ID, ID/EX, EX/MEM |
+| EX halt | Hold | IF/ID, ID/EX; halt itself advances |
+| EX redirect | Select EX target | IF/ID, ID/EX; redirect itself advances |
+| Load-use dependency | Hold PC and IF/ID | ID/EX only; load advances |
+| None | Advance | None |
+
+A flush overrides an IF/ID hold. Clearing EX/MEM's next input does not discard the old MEM
+instruction: it still advances into MEM/WB, and old WB retires normally. MEM/WB is never held
+by this unit. External core interfaces and memory latency are unchanged. Multi-cycle M control
+is added with the arithmetic-unit integration.
 
 ## System top level — module name: soc_top
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile, simulate and strictly lint the one-cycle load-use detector."""
+"""Compile, simulate and strictly lint central pipeline hazard control."""
 import hashlib
 import json
 import os
@@ -11,7 +11,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "build" / "hazard_unit"
 SOURCES = ("rtl/core/hazard_unit.v", "sim/tb/tb_hazard_unit.v", "scripts/test_hazard_unit.py")
-EXPECTED_CHECKS = 2097168
+EXPECTED_CHECKS = 2097296
 
 
 def main():
@@ -59,7 +59,7 @@ def main():
         summary = {"tools": versions, "checks": EXPECTED_CHECKS, "failed": 0, "lint": "PASS",
                    "sha256": {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in SOURCES}}
         (OUT / "results.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-        print(f"PASS hazard_unit: {EXPECTED_CHECKS} hold/bubble checks, lint clean")
+        print(f"PASS hazard_unit: {EXPECTED_CHECKS} load-use and priority checks, lint clean")
         print("Logs and results: build/hazard_unit/")
         return 0
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:

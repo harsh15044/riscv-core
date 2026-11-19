@@ -704,6 +704,60 @@ def load_use_reset_program(width, ibase, dbase, mbase):
     return [p]
 
 
+def combined_control_programs(width, ibase, dbase, mbase):
+    cases = []
+    for name in ("branch", "jal", "jalr", "halt", "illegal", "ram", "uart"):
+        p = Program(width, ibase, dbase, mbase)
+        p.constant(1, dbase)
+        p.constant(20, mbase)
+        p.constant(2, 86)
+        p.constant(5, ibase + 1)
+        p.constant(28, 1)
+        p.emit(ins_i(42, 0, 0, 6), rd=6, value=42)    # older WB write survives completion in MEM
+        p.store(16, 20, 28, 2, mbase + 16, 1, reason=1)
+        younger = {"branch": ins_b(12, 0, 0, 0), "jal": 0x00c003ef,
+                   "jalr": ins_i(0, 5, 0, 7, 0x67), "halt": EBREAK,
+                   "illegal": ILLEGAL, "ram": ins_s(0, 2, 1, 2),
+                   "uart": ins_s(0, 2, 20, 0)}[name]
+        p.words.extend((younger, ins_s(0, 2, 20, 0), ILLEGAL, ECALL))
+        p.load_stalls = 0
+        p.killed_redirects = int(name in ("branch", "jal", "jalr"))
+        cases.append(("completion-kills-" + name, [p], 0))
+
+    p = Program(width, ibase, dbase, mbase)
+    p.constant(1, dbase)
+    p.constant(20, mbase)
+    p.constant(2, 86)
+    p.constant(3, 1)
+    poison_pairs = ((ins_s(0, 2, 20, 0), ECALL), (ILLEGAL, ins_i(1, 1, 2, 5, 3)),
+                    (ins_i(1, 1, 2, 5, 3), EBREAK), (ins_i(99, 0, 0, 6), ins_s(0, 2, 1, 2)))
+    for first, second in poison_pairs:
+        branch = len(p.words)
+        p.emit(ins_b(12, 3, 3, 0), target=branch + 3)
+        p.words.extend((first, second))
+    p.store(0, 1, 3, 2, dbase, 1)
+    p.load(0, 1, 5, 2, 1)
+    branch = len(p.words)
+    p.emit(ins_b(12, 3, 5, 0), target=branch + 3)     # stalled branch then kills a store/halt
+    p.words.extend((ins_s(0, 2, 20, 0), EBREAK))
+    p.load_stalls = 1
+    p.finish()
+    cases.append(("control-squashes-effects", [p], 0))
+
+    for reason in (2, 3):
+        p = Program(width, ibase, dbase, mbase)
+        p.constant(1, dbase)
+        p.constant(20, mbase)
+        p.constant(2, 72)
+        p.store(0, 20, 2, 0, mbase, 72)
+        p.store(0, 1, 2, 2, dbase, 72)
+        p.emit(ins_i(77, 0, 0, 5), rd=5, value=77)
+        p.load_stalls = 0
+        p.finish(reason, 0)
+        cases.append(("halt-drains-older-" + str(reason), [p], 0))
+    return cases
+
+
 def fixtures(width, ibase, dbase, mbase):
     """(name, programs, UART busy) for every case."""
     cases = [(name, build(width, ibase, dbase, mbase), 0) for name, build in (
@@ -724,6 +778,7 @@ def fixtures(width, ibase, dbase, mbase):
         ("load-use-jalr", load_use_jump_program), ("load-use-independent", load_use_independent_program),
         ("load-use-errors", load_use_error_program), ("load-use-completion", load_use_completion_program),
         ("load-use-reset", load_use_reset_program)))
+    cases.extend(combined_control_programs(width, ibase, dbase, mbase))
     return cases
 
 
@@ -805,6 +860,10 @@ def main():
                                                  output, re.MULTILINE)
                         if len(hazard_rows) != len(programs):
                             raise RuntimeError(f"{stem}: missing or duplicate pipeline hazard summary")
+                        control_rows = re.findall(r"^PIPE_CONTROL RUN=(\d+) KILLED_REDIRECTS=(\d+)$",
+                                                  output, re.MULTILINE)
+                        if len(control_rows) != len(programs):
+                            raise RuntimeError(f"{stem}: missing or duplicate pipeline control summary")
                         for run_id, ((run_number, cycles, retired), program) in enumerate(zip(cycle_rows, programs), 1):
                             if (int(run_number) != run_id or int(retired) != len(program.trace)
                                     or int(cycles) < int(retired) + 4):
@@ -815,6 +874,8 @@ def main():
                             if tuple(map(int, hazard_rows[run_id - 1])) != expected_hazards:
                                 raise RuntimeError(f"{stem}: wrong stall/cancellation/reset count: "
                                                    f"{hazard_rows[run_id - 1]}, expected {expected_hazards}")
+                            if tuple(map(int, control_rows[run_id - 1])) != (run_id, getattr(program, "killed_redirects", 0)):
+                                raise RuntimeError(f"{stem}: wrong completion/redirect collision count")
                             if hasattr(program, "load_stalls"):
                                 redirects = sum((packet[2] & 127) in (0x6f, 0x67) or
                                                 ((packet[2] & 127) == 0x63 and packet[3] != packet[1] + 4)
@@ -832,6 +893,7 @@ def main():
                                 "load_stalls": sum(getattr(p, "load_stalls", 0) for p in programs),
                                 "cancelled_loaduses": sum(getattr(p, "cancelled_loaduses", 0) for p in programs),
                                 "reset_stalls": sum(getattr(p, "reset_on_load_use", 0) for p in programs),
+                                "killed_redirects": sum(getattr(p, "killed_redirects", 0) for p in programs),
                                 "result": "PASS"})
                 if name == "alu":
                     run(f"{stem}-timeout", ["vvp", str(executables["pipe"]), *common, "+MAX_CYCLES=5"], failure="FAIL PIPE")

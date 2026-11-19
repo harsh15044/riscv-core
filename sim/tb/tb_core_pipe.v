@@ -43,7 +43,15 @@ module tb_core_pipe;
     integer run_id, runs, cycles, retired, max_cycles, expected_illegal, expected_error, expected_reason;
     integer pending_seen;
     integer load_stalls, cancelled_loaduses, reset_stalls, reset_on_load_use, reset_wait;
+    integer killed_redirects;
+    reg saved_redirect;
+    reg [XLEN-1:0] saved_target;
     reg want_load_use;
+    reg [6:0] expected_actions;
+    wire load_dependency = dut.idex_valid && dut.idex_mem_read && dut.idex_reg_write &&
+                           (dut.idex_rd != 0) && dut.ifid_valid &&
+                           ((dut.id_uses_rs1 && (dut.ifid_instr[19:15] == dut.idex_rd)) ||
+                            (dut.id_uses_rs2 && (dut.ifid_instr[24:20] == dut.idex_rd)));
     reg [XLEN-1:0] held_pc, held_id_pc, advancing_pc, advancing_address;
     reg [31:0] held_instr, advancing_instr;
     reg held_fetch_err;
@@ -165,7 +173,8 @@ module tb_core_pipe;
         if (rst) begin
             load_stalls = 0;
             cancelled_loaduses = 0;
-            if (dut.load_use_flush === 1'b1) begin
+            killed_redirects = 0;
+            if (load_dependency === 1'b1) begin
                 reset_stalls = reset_stalls + 1;
                 #1;
                 if ((imem_addr !== RESET_PC) || dut.ifid_valid || dut.idex_valid ||
@@ -173,12 +182,34 @@ module tb_core_pipe;
                     fail("reset lost priority over load-use stall");
             end
         end else begin
-            want_load_use = dut.idex_valid && dut.idex_mem_read && dut.idex_reg_write &&
-                            (dut.idex_rd != 0) && dut.ifid_valid &&
-                            ((dut.id_uses_rs1 && (dut.ifid_instr[19:15] == dut.idex_rd)) ||
-                             (dut.id_uses_rs2 && (dut.ifid_instr[24:20] == dut.idex_rd)));
-            if ({dut.pc_stall, dut.ifid_hold, dut.load_use_flush} !== {3{want_load_use}})
-                fail("incorrect load-use request");
+            want_load_use = load_dependency;
+            //literal actions: redirect, PC hold, IF/ID hold, IF/ID flush, ID/EX flush,
+            //EX/MEM flush, fetch stop. Requests are checked before the edge changes stages.
+            expected_actions = want_load_use ? 7'b0110100 : 7'b0000000;
+            if (dut.ex_redirect_req) expected_actions = 7'b1001100;
+            if (dut.ex_halt) expected_actions = 7'b0101101;
+            if (dut.mem_complete || completion_pending || completed) expected_actions = 7'b0101111;
+            if ({dut.ex_redirect, dut.pc_stall, dut.ifid_hold, dut.front_flush,
+                 dut.idex_flush, dut.exmem_flush, dut.fetch_stop} !== expected_actions)
+                fail("incorrect pipeline control or priority");
+            if (dut.mem_complete && dut.ex_redirect_req) killed_redirects = killed_redirects + 1;
+            if (dut.mem_complete || completion_pending || completed) begin
+                held_pc = imem_addr;
+                #1;
+                if ((imem_addr !== held_pc) || dut.ifid_valid || dut.idex_valid || dut.exmem_valid)
+                    fail("completion changed PC or retained younger pipeline work");
+            end else if (dut.ex_halt || dut.ex_redirect) begin
+                held_pc = imem_addr;
+                saved_redirect = dut.ex_redirect;
+                saved_target = dut.ex_target;
+                advancing_pc = dut.idex_pc;
+                advancing_instr = dut.idex_instr;
+                #1;
+                if (dut.ifid_valid || dut.idex_valid || !dut.exmem_valid ||
+                    (dut.exmem_pc !== advancing_pc) || (dut.exmem_instr !== advancing_instr) ||
+                    (imem_addr !== (saved_redirect ? saved_target : held_pc)))
+                    fail("redirect/halt did not flush younger work and advance itself");
+            end
             if (want_load_use) begin
                 if (dut.fetch_stop || dut.front_flush) begin
                     cancelled_loaduses = cancelled_loaduses + 1;
@@ -216,6 +247,7 @@ module tb_core_pipe;
     initial begin
         run_id = 0; cycles = 0; trace_fd = 0;
         load_stalls = 0; cancelled_loaduses = 0; reset_stalls = 0; reset_on_load_use = 0;
+        killed_redirects = 0;
         runs = 1; max_cycles = 10000; switches = 0; uart_busy = 0;
         expected_illegal = 0; expected_error = 0;
         expected_reason = 1; expected_status = 1;
@@ -282,7 +314,7 @@ module tb_core_pipe;
                 begin : find_load_use
                     for (reset_wait = 0; reset_wait < max_cycles; reset_wait = reset_wait + 1) begin
                         @(negedge clk);
-                        if (dut.load_use_flush === 1'b1) disable find_load_use;
+                        if (load_dependency === 1'b1) disable find_load_use;
                     end
                     fail("no load-use request before reset timeout");
                 end
@@ -356,6 +388,7 @@ module tb_core_pipe;
             $display("PIPE_CYCLES RUN=%0d CYCLES=%0d RETIRED=%0d", run_id, cycles, retired);
             $display("PIPE_HAZARDS RUN=%0d STALLS=%0d CANCELLED=%0d RESETS=%0d",
                      run_id, load_stalls, cancelled_loaduses, reset_stalls);
+            $display("PIPE_CONTROL RUN=%0d KILLED_REDIRECTS=%0d", run_id, killed_redirects);
             $display("CPU_RESULT RUN=%0d XLEN=%0d RETIRED=%0d REASON=%0d STATUS=%h ILLEGAL=%0d ERROR=%0d LEDS=%h UART=%0d STORES=%0d WORDS=%0d",
                 run_id, XLEN, retired, completion_reason, completion_status, illegal_seen, access_error,
                 leds, uart_count, store_count, DWORDS);

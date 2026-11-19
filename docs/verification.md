@@ -628,3 +628,41 @@ python3 scripts/test_core_pipe.py
 
 On Windows, use `python` instead of `python3`; both runners invoke Ubuntu WSL automatically.
 Logs and results are saved in `build/hazard_unit/` and `build/core_pipe/`.
+
+## Central hazard control and combined events
+
+### Results
+
+The hazard unit passes **2,097,296 checks** with strict lint clean. The original register/control
+matrix remains, with 128 additional combinations of reset, completion, pending completion,
+EX halt, EX redirect and a present/absent load dependency. All seven outputs are checked.
+
+The expanded pipeline suite passes **172 runs**, **7,809 retirement records** in **8,997 cycles**
+across both widths and default/relocated maps. The same programs pass on core_single against
+supplied trace, final-register, memory and I/O expectations. All prior fixtures remain; ten new
+groups per map check TOHOST cancelling a younger branch/JAL/JALR/halt/illegal/store, wrong-path
+UART/access errors/register writes, a stalled branch followed by a flush, and older RAM/UART
+writes draining before ECALL/EBREAK. Twelve actual completion/redirect collisions are required.
+There are 156 one-cycle stalls, four completion/dependency collisions and four dependency resets.
+All twelve invalid runs are rejected.
+
+Clock-edge checks verify PC selection/holding, younger-stage clearing, preservation of the
+redirect/halt instruction itself, and load advancement. The complete existing module, CPU,
+UART, MMIO, SoC and forwarding regression passes with configured strict lint. Only hazard/pipeline
+RTL and their tests changed; other module source hashes are unchanged.
+
+A standalone unit runner passes from another working directory with spaces in the project path.
+Twelve faulty copies are rejected: missing older/pending completion priority, dropped halt or
+redirect tokens, raw redirects bypassing priority, retained younger EX/ID work, and stopped
+MEM/WB draining. Core faults are checked at both widths. Tools: Icarus/vvp **12.0**,
+Verilator **5.020** through Ubuntu WSL.
+
+### How to reproduce
+
+```sh
+python3 scripts/test_hazard_unit.py
+python3 scripts/test_core_pipe.py
+```
+
+On Windows use `python`; both runners dispatch to Ubuntu WSL. Logs and results remain in
+`build/hazard_unit/` and `build/core_pipe/`.

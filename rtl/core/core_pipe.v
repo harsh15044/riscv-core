@@ -43,11 +43,11 @@ module core_pipe #(
     localparam [31:0] NOP = 32'h00000013;
 
     // Control signals by later stages
-    wire ex_redirect;
+    wire ex_redirect, ex_redirect_req;
     wire [XLEN-1:0] ex_target;
     wire fetch_stop;
     wire front_flush;
-    wire pc_stall, ifid_hold, load_use_flush;
+    wire pc_stall, ifid_hold, exmem_flush;
 
     wire idex_flush;
     wire wb_reg_write;
@@ -81,7 +81,7 @@ module core_pipe #(
             else if (!fetch_stop && !pc_stall) pc <= pc_increased;
 
             //flush(highest priority)
-            if(front_flush || fetch_stop) begin
+            if(front_flush) begin
                 ifid_valid <= 1'b0;
                 ifid_pc <= {XLEN{1'b0}};
                 ifid_instr <= NOP;
@@ -259,8 +259,8 @@ module core_pipe #(
                                 idex_instr[20] ? COMPLETE_EBREAK : COMPLETE_ECALL;
     wire ex_halt = idex_valid && idex_halt;
 
-    //an older completing store in MEM cancels this younger instruction's redirect.
-    assign ex_redirect = idex_valid && (ex_branch_taken || idex_jal || idex_jalr) && !mem_complete;
+    //the hazard unit decides whether this valid redirect survives an older completion.
+    assign ex_redirect_req = idex_valid && (ex_branch_taken || idex_jal || idex_jalr);
     assign ex_target = ex_next_pc;
 
     // ---- EX/MEM register ----
@@ -273,7 +273,7 @@ module core_pipe #(
     reg [1:0] exmem_mem_size, exmem_halt_reason;
 
     always @(posedge clk) begin
-        if (rst || mem_complete || !idex_valid) begin
+        if (rst || exmem_flush || !idex_valid) begin
             //bubble; an accepted TOHOST store in MEM also removes the younger EX instruction.
             exmem_valid <= 1'b0;
             exmem_pc <= {XLEN{1'b0}};
@@ -472,22 +472,15 @@ module core_pipe #(
     end
 
     // ---- pipeline control ----
-    hazard_unit load_use (
+    hazard_unit hazards (
         .id_valid(ifid_valid), .id_uses_rs1(id_uses_rs1), .id_uses_rs2(id_uses_rs2),
         .id_rs1(id_rs1), .id_rs2(id_rs2), .ex_valid(idex_valid),
         .ex_mem_read(idex_mem_read), .ex_reg_write(idex_reg_write), .ex_rd(idex_rd),
-        .pc_stall(pc_stall), .ifid_stall(ifid_hold), .idex_flush(load_use_flush)
+        .rst(rst), .ex_redirect_req(ex_redirect_req), .ex_halt(ex_halt),
+        .mem_complete(mem_complete), .completion_pending(pending), .completed(completed),
+        .pc_redirect(ex_redirect), .pc_stall(pc_stall), .ifid_stall(ifid_hold),
+        .ifid_flush(front_flush), .idex_flush(idex_flush), .exmem_flush(exmem_flush),
+        .fetch_stop(fetch_stop)
     );
-
-    //a halt in EX or a completing store in MEM stops fetching and removes all younger work;
-    //a taken branch or jump removes the two wrong-path instructions behind it.
-    assign fetch_stop = ex_halt || mem_complete || pending || completed;
-    assign front_flush = ex_redirect;
-    //flush beats a hold; older completion still removes a younger EX load and its consumer.
-    assign idex_flush = ex_redirect || fetch_stop || load_use_flush;
-
-    //source register numbers are kept for the forwarding unit added in step 2.3.
-    wire unused_forwarding = &{1'b0, idex_rs1, idex_rs2};
-
 
 endmodule
