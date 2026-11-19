@@ -1,7 +1,8 @@
 `default_nettype none
 
 module decoder #(
-    parameter integer XLEN = 32
+    parameter integer XLEN = 32,
+    parameter integer M_EXT = 0
 ) (
     input  wire [31:0] instr,
     output reg        reg_write,
@@ -112,7 +113,7 @@ module decoder #(
         jal = 1'b0;
         jalr = 1'b0;
         wb_sel = WB_EXEC;
-        is_muldiv = 1'b0; //M instructions remain unsupported in this phase.
+        is_muldiv = 1'b0;
         halt = 1'b0;
         illegal = 1'b1;
         uses_rs1 = 1'b0;
@@ -238,6 +239,19 @@ module decoder #(
             end
             default: illegal = 1'b1;
         endcase
+
+        //M uses register operands and normal execution writeback; reserved W rows stay illegal.
+        if ((M_EXT != 0) && (funct7 == 7'b0000001) &&
+            ((opcode == OPCODE_OP) || ((XLEN == 64) && (opcode == OPCODE_OP_32) &&
+             ((funct3 == 3'b000) || funct3[2])))) begin
+            illegal = 1'b0;
+            reg_write = 1'b1;
+            uses_rs1 = 1'b1;
+            uses_rs2 = 1'b1;
+            alu_op = ALU_ADD;
+            is_word = (opcode == OPCODE_OP_32);
+            is_muldiv = 1'b1;
+        end
 
         //illegal instructions act as no-ops; the diagnostic is not a trap or halt request.
         if (illegal) begin

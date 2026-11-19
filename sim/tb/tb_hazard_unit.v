@@ -5,10 +5,12 @@ module tb_hazard_unit;
     reg [4:0] id_rs1, id_rs2, ex_rd;
     wire pc_stall, ifid_stall, idex_flush;
     reg rst, ex_redirect_req, ex_halt, mem_complete, completion_pending, completed;
+    reg md_wait;
+    wire idex_stall, md_cancel;
     wire pc_redirect, ifid_flush, exmem_flush, fetch_stop;
     wire [6:0] actions = {pc_redirect, pc_stall, ifid_stall, ifid_flush,
                           idex_flush, exmem_flush, fetch_stop};
-    integer requests, dependency;
+    integer requests, dependency, md_waiting;
     integer checks, failures, source1, source2, destination, controls;
     reg expected;
 
@@ -20,7 +22,7 @@ module tb_hazard_unit;
         .ex_redirect_req(ex_redirect_req), .ex_halt(ex_halt), .mem_complete(mem_complete),
         .completion_pending(completion_pending), .completed(completed),
         .pc_redirect(pc_redirect), .ifid_flush(ifid_flush), .exmem_flush(exmem_flush),
-        .fetch_stop(fetch_stop)
+        .fetch_stop(fetch_stop), .md_wait(md_wait), .idex_stall(idex_stall), .md_cancel(md_cancel)
     );
 
     task check_case;
@@ -35,7 +37,8 @@ module tb_hazard_unit;
             ex_rd = rd;
             #1;
             checks = checks + 1;
-            if (actions !== (want_stall ? 7'b0110100 : 7'b0000000)) begin
+            if ((actions !== (want_stall ? 7'b0110100 : 7'b0000000)) ||
+                (idex_stall !== 1'b0) || (md_cancel !== 1'b0)) begin
                 failures = failures + 1;
                 if (failures <= 10)
                     $display("FAIL %0s flags=%b rs1=%d rs2=%d rd=%d got=%b%b%b expected=%b",
@@ -48,22 +51,30 @@ module tb_hazard_unit;
     task check_control;
         input [5:0] flags; //reset, completed, MEM completion, pending, EX halt, EX redirect
         input dependent;
+        input m_wait;
         reg [6:0] want_actions;
+        reg want_hold, want_cancel;
         begin
             {rst, completed, mem_complete, completion_pending, ex_halt, ex_redirect_req} = flags;
             {ex_reg_write, ex_mem_read, ex_valid, id_uses_rs2, id_uses_rs1, id_valid} = 6'b111011;
             ex_rd = 5;
             id_rs1 = dependent ? 5 : 6;
             id_rs2 = 0;
+            md_wait = m_wait;
+            want_hold = 0;
+            want_cancel = (flags != 0);
             casez (flags)
                 6'b1?????, 6'b?1????, 6'b??1???, 6'b???1??: want_actions = 7'b0101111;
                 6'b00001?: want_actions = 7'b0101101;
                 6'b000001: want_actions = 7'b1001100;
-                default: want_actions = dependent ? 7'b0110100 : 7'b0000000;
+                default: begin
+                    want_actions = m_wait ? 7'b0110010 : dependent ? 7'b0110100 : 7'b0000000;
+                    want_hold = m_wait;
+                end
             endcase
             #1;
             checks = checks + 1;
-            if (actions !== want_actions) begin
+            if ((actions !== want_actions) || (idex_stall !== want_hold) || (md_cancel !== want_cancel)) begin
                 failures = failures + 1;
                 if (failures <= 10)
                     $display("FAIL priority flags=%b dependency=%b got=%b expected=%b",
@@ -75,6 +86,7 @@ module tb_hazard_unit;
     initial begin
         checks = 0;
         failures = 0;
+        md_wait = 0;
         {rst, completed, mem_complete, completion_pending, ex_halt, ex_redirect_req} = 0;
         check_case("rs1 load use",       6'b111011, 5, 6, 5, 1);
         check_case("rs2 load use",       6'b111101, 6, 5, 5, 1);
@@ -110,10 +122,11 @@ module tb_hazard_unit;
 
         for (requests = 0; requests < 64; requests = requests + 1)
             for (dependency = 0; dependency < 2; dependency = dependency + 1)
-                check_control(requests[5:0], dependency[0]);
+                for (md_waiting = 0; md_waiting < 2; md_waiting = md_waiting + 1)
+                    check_control(requests[5:0], dependency[0], md_waiting[0]);
 
         $display("HAZARD_RESULT CHECKS=%0d PASS=%0d FAIL=%0d", checks, checks-failures, failures);
-        if (failures != 0 || checks != 2097296)
+        if (failures != 0 || checks != 2097424)
             $fatal(1, "FAIL hazard checks incomplete or mismatched");
         $finish;
     end

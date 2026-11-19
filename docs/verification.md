@@ -666,3 +666,65 @@ python3 scripts/test_core_pipe.py
 
 On Windows use `python`; both runners dispatch to Ubuntu WSL. Logs and results remain in
 `build/hazard_unit/` and `build/core_pipe/`.
+
+## M extension and mixed pipeline hazards
+
+### Results
+
+The arithmetic unit passes **80,800 RV32** and **132,197 RV64** vectors, including 10,000
+seeded random cases per supported operation. Every vector is checked against Python integer
+arithmetic and a direct Verilog arithmetic reference. Exact latency, captured operands and
+ignored busy starts are checked. Another **168 reset/cancel/restart scenarios** cover early,
+late and idle cancellation; no cancelled result may reappear.
+
+Both cores pass the same **82 M-enabled images**, with **20,437 retirement records** on the
+pipeline. Checks require **1,818 starts**, **42,418 M wait cycles**, twelve older-completion
+cancellations and four resets while division is busy. Arithmetic covers all eight M operations,
+all five RV64 word forms, signed/unsigned high products, divide by zero, MIN/-1, dirty upper word
+bits, x0 and reserved word encodings. Mixed programs cover M-to-M/ALU/branch/JALR/store dependencies,
+load-to-M stalls, older UART/RAM writes during division, wrong-path M, and M immediately before halt.
+Exact wait and pipeline-cycle expectations check for extra or missing stalls.
+
+M_EXT=0 compatibility runs still pass **172 base-I pipeline runs/7,809 records**. The decoder
+passes **96,964 control checks** across both widths and both M settings. Central hazard control
+passes **2,097,424 checks**, including M-wait and cancellation priority. Full prior CPU, memory,
+UART, MMIO, SoC and module regression passes; all configured strict lint is clean.
+
+Project-only standalone M runners pass from a different working directory with spaces in the
+path. Eighteen faulty RTL copies are rejected: mixed signs, word extension, quotient sign,
+live controls, ignored cancel, busy restart, missing EX hold, stale operand capture, start during
+completion, wrong result selection, missing initial wait and stopped older-stage draining.
+Integration faults are checked at both widths. The single-cycle M simulation reference is
+deliberately rejected with SYNTHESIS defined; the base-I single-cycle synthesis build is accepted.
+Tools: Icarus/vvp **12.0**, Verilator **5.020**, Ubuntu Python **3.12.3**.
+
+### How to reproduce
+
+```sh
+python3 scripts/test_muldiv.py
+python3 scripts/test_decoder.py
+python3 scripts/test_hazard_unit.py
+python3 scripts/test_m_core.py
+python3 scripts/test_core_pipe.py
+```
+
+On Windows use `python`; the runners invoke Ubuntu WSL. Results, case hashes, traces and logs
+are saved in `build/muldiv/`, `build/m_core/` and the existing module directories.
+
+## Retirement comparison
+
+### Results
+
+Both deterministic core suites now compare their actual retirement packets directly, in addition
+to checking supplied expected traces, final registers/RAM, I/O and completion. The reusable
+comparator rejects empty, truncated, changed and post-completion traces. Trace agreement alone
+is not independent architectural validation. Timing-dependent UART polling must use final-state
+and decoded-byte checks rather than requiring identical instruction counts.
+
+### How to reproduce
+
+```sh
+python3 scripts/test_core_pipe.py
+python3 scripts/test_m_core.py
+python3 scripts/compare_traces.py build/m_core/rv32-back-to-back-single.trace build/m_core/rv32-back-to-back-pipe.trace
+```

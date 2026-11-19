@@ -55,14 +55,14 @@ def main():
         lint_options = ["--quiet-stats"] if re.search(r"^\s+--quiet-stats\b", help_output, re.MULTILINE) else []
 
         results = []
-        for width in (32, 64):
-            image = f"build/decoder/tb_decoder{width}.vvp"
-            run(f"xlen{width}-compile", [
+        for width, m_ext in ((32, 0), (64, 0), (32, 1), (64, 1)):
+            image = f"build/decoder/tb_decoder{width}-m{m_ext}.vvp"
+            run(f"xlen{width}-m{m_ext}-compile", [
                 "iverilog", "-g2005", "-Wall", "-I", "rtl/core", "-s", "tb_decoder",
-                f"-Ptb_decoder.XLEN={width}", "-o", image,
+                f"-Ptb_decoder.XLEN={width}", f"-Ptb_decoder.M_EXT={m_ext}", "-o", image,
                 "rtl/core/decoder.v", "sim/tb/tb_decoder.v",
             ])
-            output = run(f"xlen{width}-simulation", ["vvp", image])
+            output = run(f"xlen{width}-m{m_ext}-simulation", ["vvp", image])
             matches = re.findall(
                 r"^DECODER_RESULT XLEN=(\d+) CHECKS=(\d+) PASS=(\d+) FAIL=(\d+)$",
                 output, re.MULTILINE)
@@ -70,14 +70,14 @@ def main():
             if (len(matches) != 1 or tuple(map(int, matches[0])) != (width, expected, expected, 0)
                     or re.search(r"^FAIL\b", output, re.MULTILINE)):
                 raise RuntimeError(f"XLEN={width}: failed or incomplete simulation\n{output}")
-            lint = run(f"xlen{width}-lint", [
+            lint = run(f"xlen{width}-m{m_ext}-lint", [
                 "verilator", *lint_options, "--lint-only", "--language", "1364-2005", "-Wall",
-                "--top-module", "decoder", f"-GXLEN={width}", "-Irtl/core", "rtl/core/decoder.v",
+                "--top-module", "decoder", f"-GXLEN={width}", f"-GM_EXT={m_ext}", "-Irtl/core", "rtl/core/decoder.v",
             ])
             if lint.strip():
                 raise RuntimeError(f"XLEN={width}: unexpected lint output\n{lint}")
-            results.append({"xlen": width, "passed": expected, "failed": 0, "lint": "PASS"})
-            print(f"PASS decoder XLEN={width}: {expected} checks, lint clean", flush=True)
+            results.append({"xlen": width, "m_ext": m_ext, "passed": expected, "failed": 0, "lint": "PASS"})
+            print(f"PASS decoder XLEN={width} M_EXT={m_ext}: {expected} checks, lint clean", flush=True)
 
         summary = {
             "tools": versions, "results": results,

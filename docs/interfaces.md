@@ -161,6 +161,7 @@ throughout.
 
 The decoder translates a 32-bit instruction into controls for the datapath.
 It is combinational and has no clock or reset. Parameter `XLEN` is 32 or 64, default 32.
+`M_EXT=0` preserves base-I legality; `M_EXT=1` enables integer multiplication/division.
 
 | Port | Direction | Width | Meaning |
 |---|---|---|---|
@@ -182,8 +183,9 @@ It is combinational and has no clock or reset. Parameter `XLEN` is 32 or 64, def
 
 `rv_defs.vh` names these selections as `ALU_A_RS1/PC/ZERO`, `ALU_B_RS2/IMM`,
 `MEM_BYTE/HALF/WORD/DOUBLE` and `WB_EXEC/MEM`.
-The decoder supports the planned RV32I instructions and RV64I additions. M instructions,
-CSRs, FENCE.I and other unsupported encodings set `illegal`. Reserved function fields are
+The decoder supports RV32I instructions and RV64I additions. M instructions set illegal when
+M_EXT=0; M_EXT=1 accepts all OP M rows and the five legal RV64 OP-32 M rows. CSRs, FENCE.I
+and other unsupported encodings remain illegal. Reserved function fields are
 checked, including five-bit RV32/word shifts and six-bit normal RV64 shifts.
 FENCE (MISC-MEM funct3 = 000) is a no-op; its ordering fields, rs1 and rd are ignored.
 
@@ -348,8 +350,8 @@ fetch-error reporting. No architectural traps or MMIO behavior are implemented b
 
 The core connects the existing decoder, register file, immediate generator, ALU, branch unit and
 load/store alignment block. One running instruction finishes at each rising clock edge. Memories
-and I/O remain outside the core. Parameters: XLEN=32/64 (default 32), XLEN-wide RESET_PC=0 and
-TOHOST_ADDR=0x10000010. Reset PC must be four-byte aligned; TOHOST must be word aligned. The wrapper
+and I/O remain outside the core. Parameters: XLEN=32/64 (default 32), M_EXT=0,
+XLEN-wide RESET_PC=0 and TOHOST_ADDR=0x10000010. Reset PC must be four-byte aligned; TOHOST must be word aligned. The wrapper
 must validate its full memory map and reset location before running.
 
 | Port | Direction | Width | Meaning |
@@ -532,10 +534,13 @@ parameter; rst is an input to the control decision, and pipeline state still res
 | ex_redirect_req, ex_halt | Input | 1 each | Core-qualified valid EX redirect or halt request |
 | mem_complete | Input | 1 | Older accepted nonzero TOHOST store in MEM |
 | completion_pending, completed | Input | 1 each | Stop accepting younger work during/after completion |
+| md_wait | Input | 1 | A valid EX M instruction has not produced done |
 | pc_redirect | Output | 1 | Allow the EX target to replace PC |
 | pc_stall, ifid_stall | Output | 1 each | Hold PC and the instruction waiting in IF/ID |
 | ifid_flush, idex_flush, exmem_flush | Output | 1 each | Clear the corresponding next stage input |
 | fetch_stop | Output | 1 | Fetch is stopped for reset or completion/halt |
+| idex_stall | Output | 1 | Keep the current EX instruction and its metadata during M execution |
+| md_cancel | Output | 1 | Reset/completion or a higher-priority EX redirect/halt cancels M work/start |
 
 With no higher-priority request, pc_stall, ifid_stall and idex_flush assert when a valid EX load writes a nonzero destination matching
 a used source of the valid ID instruction. Unused instruction fields and writes to x0 do not
@@ -555,13 +560,55 @@ redirect does not itself change PC until pc_redirect is asserted.
 | rst, completed, mem_complete or completion_pending | Hold (reset register logic selects RESET_PC) | IF/ID, ID/EX, EX/MEM |
 | EX halt | Hold | IF/ID, ID/EX; halt itself advances |
 | EX redirect | Select EX target | IF/ID, ID/EX; redirect itself advances |
+| M wait | Hold PC, IF/ID and ID/EX | EX/MEM next input only; older MEM/WB drain |
 | Load-use dependency | Hold PC and IF/ID | ID/EX only; load advances |
 | None | Advance | None |
 
 A flush overrides an IF/ID hold. Clearing EX/MEM's next input does not discard the old MEM
 instruction: it still advances into MEM/WB, and old WB retires normally. MEM/WB is never held
-by this unit. External core interfaces and memory latency are unchanged. Multi-cycle M control
-is added with the arithmetic-unit integration.
+by this unit. External core interfaces and memory latency are unchanged. M waits do not set
+fetch_stop: they hold existing instructions, whereas completion clears younger work.
+
+## Multiply/divide execution — module name: muldiv
+
+Parameter XLEN=32/64, default 32. The caller supplies a legal decoder-approved M instruction.
+
+| Port | Direction | Width | Meaning |
+|---|---|---|---|
+| clk | Input | 1 | Rising-edge clock |
+| rst, cancel | Input | 1 each | Synchronous active-high cancellation; clear work, busy, done and result |
+| start | Input | 1 | Accept operands/control when idle; ignored while busy |
+| funct3 | Input | 3 | 0 MUL, 1 MULH, 2 MULHSU, 3 MULHU, 4 DIV, 5 DIVU, 6 REM, 7 REMU |
+| is_word | Input | 1 | RV64 low-32-bit operation; legal forms MULW/DIVW/DIVUW/REMW/REMUW |
+| a, b | Input | XLEN each | Operands captured on accepted start |
+| busy | Output | 1 | Arithmetic operation is in progress |
+| done | Output | 1 | One-cycle valid-result pulse |
+| result | Output | XLEN | Valid on done, retained until a later result or reset/cancel |
+
+The multiplier registers operands, full product and selected result. Done is asserted two
+rising edges after the accepted start edge. Ordinary division performs one quotient bit per
+cycle and a final sign/result stage: done after N+1 edges, N=XLEN or 32 for RV64 W division.
+Divide-by-zero and signed-overflow results are produced on the accepted start edge with busy=0.
+These counts are standalone-unit latency; pipeline holds include the start-accept edge as well.
+
+Signed division truncates toward zero. Divide by zero returns all ones for quotient and the
+dividend for remainder. Signed MIN/-1 returns MIN and zero remainder. Every RV64 W result is
+sign-extended, including unsigned word division/remainder. MULHSU treats a as signed and b as
+unsigned. RV32 ignores is_word. Reference: [RISC-V M extension](https://github.com/riscv/riscv-isa-manual/blob/main/src/unpriv/m-st-ext.adoc).
+
+## M integration in the cores
+
+Both cores add parameter M_EXT=0; existing base-I builds keep their behaviour. M_EXT=1 enables
+M decoding and execution without changing core ports. Reserved OP-32 M forms remain illegal.
+
+core_pipe starts muldiv once with forwarded EX operands. While waiting it holds PC/IF-ID/ID-EX,
+bubbles next EX/MEM, and lets older MEM/WB finish once. The result advances as ex_result and
+uses normal forwarding into ALU, store, branch and JALR operands. Older completion/reset prevents
+a younger start and cancels the unit. Wrong-path M instructions are removed before starting.
+
+core_single uses direct combinational arithmetic as a simulation reference when M_EXT=1.
+Defining SYNTHESIS with this combination deliberately stops elaboration; FPGA M execution uses
+core_pipe and the registered/iterative unit. M_EXT=0 single-cycle hardware remains supported.
 
 ## System top level — module name: soc_top
 

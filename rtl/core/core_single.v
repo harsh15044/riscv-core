@@ -2,6 +2,7 @@
 
 module core_single #(
     parameter integer XLEN = 32,
+    parameter integer M_EXT = 0,
     parameter [XLEN-1:0] RESET_PC = 0,
     parameter [XLEN-1:0] TOHOST_ADDR = 'h10000010
 ) (
@@ -52,14 +53,15 @@ module core_single #(
     wire branch, jal, jalr, wb_sel, is_muldiv, halt, decoded_illegal, uses_rs1, uses_rs2;
     wire [1:0] alu_a_sel, mem_size;
     wire [3:0] alu_op;
-    wire instruction_illegal = decoded_illegal || is_muldiv;
+    wire instruction_illegal = decoded_illegal || (is_muldiv && (M_EXT == 0));
     wire [XLEN-1:0] rs1, rs2, imm, alu_result, branch_target, load_data;
     wire branch_taken, align_error;
     reg [XLEN-1:0] alu_a;
     wire [XLEN-1:0] alu_b = alu_b_sel ? imm : rs2;
     wire [XLEN-1:0] next_pc = (branch_taken || jal) ? branch_target :
                             jalr ? (alu_result & {{(XLEN-1){1'b1}}, 1'b0}) : pc_plus4;
-    wire [XLEN-1:0] ex_result = (jal || jalr) ? pc_plus4 : alu_result;
+    wire [XLEN-1:0] m_result;
+    wire [XLEN-1:0] ex_result = is_muldiv ? m_result : (jal || jalr) ? pc_plus4 : alu_result;
     wire memory_accepted = dmem_valid && dmem_access_ok;
     wire accepted_store = memory_accepted && mem_write;
     wire [XLEN-1:0] wb_data = wb_sel ? (memory_accepted ? load_data : {XLEN{1'b0}}) : ex_result;
@@ -71,7 +73,7 @@ module core_single #(
                             halt ? (instr[20] ? COMPLETE_EBREAK : COMPLETE_ECALL) : COMPLETE_NONE;
     reg [XLEN-1:0] store_payload;
 
-    decoder #(.XLEN(XLEN)) decode (
+    decoder #(.XLEN(XLEN), .M_EXT(M_EXT)) decode (
         .instr(instr), .reg_write(reg_write), .alu_a_sel(alu_a_sel), .alu_b_sel(alu_b_sel),
         .alu_op(alu_op), .is_word(is_word), .mem_read(mem_read), .mem_write(mem_write),
         .mem_size(mem_size), .mem_unsigned(mem_unsigned), .branch(branch), .jal(jal), .jalr(jalr),
@@ -94,6 +96,63 @@ module core_single #(
         .mem_size(mem_size), .mem_unsigned(mem_unsigned), .store_data(rs2), .mem_rdata(dmem_rdata),
         .store_wdata(dmem_wdata), .store_mask(dmem_wmask), .load_data(load_data), .access_error(align_error)
     );
+
+    generate
+        if (M_EXT != 0) begin : gen_m_reference
+`ifdef SYNTHESIS
+            //M in core_single is a simulation reference, not the FPGA arithmetic implementation.
+            core_single_m_reference_is_simulation_only stop();
+`else
+            function [XLEN-1:0] reference_result;
+                input [XLEN-1:0] left, right;
+                input [2:0] operation;
+                input word_mode;
+                reg [XLEN-1:0] ua, ub, value, minimum;
+                reg [2*XLEN-1:0] full_product;
+                begin
+                    ua = left;
+                    ub = right;
+                    minimum = {1'b1, {(XLEN-1){1'b0}}};
+                    if ((XLEN == 64) && word_mode) begin
+                        ua = {{(XLEN-32){((operation == 3'd4) || (operation == 3'd6)) && left[31]}}, left[31:0]};
+                        ub = {{(XLEN-32){((operation == 3'd4) || (operation == 3'd6)) && right[31]}}, right[31:0]};
+                        minimum = {{(XLEN-32){1'b1}}, 32'h80000000};
+                    end
+                    full_product = {2*XLEN{1'b0}};
+                    value = {XLEN{1'b0}};
+                    case (operation)
+                        3'd0: begin full_product = ua * ub; value = full_product[XLEN-1:0]; end
+                        3'd1: begin full_product = $signed(ua) * $signed(ub); value = full_product[2*XLEN-1:XLEN]; end
+                        3'd2: begin
+                            full_product = $signed({ua[XLEN-1], ua}) * $signed({1'b0, ub});
+                            value = full_product[2*XLEN-1:XLEN];
+                        end
+                        3'd3: begin full_product = ua * ub; value = full_product[2*XLEN-1:XLEN]; end
+                        3'd4: begin
+                            if (ub == 0) value = {XLEN{1'b1}};
+                            else if ((ua == minimum) && (ub == {XLEN{1'b1}})) value = minimum;
+                            else value = $signed(ua) / $signed(ub);
+                        end
+                        3'd5: value = (ub == 0) ? {XLEN{1'b1}} : ua / ub;
+                        3'd6: begin
+                            if (ub == 0) value = ua;
+                            else if ((ua == minimum) && (ub == {XLEN{1'b1}})) value = 0;
+                            else value = $signed(ua) % $signed(ub);
+                        end
+                        3'd7: value = (ub == 0) ? ua : ua % ub;
+                        default: value = {XLEN{1'b0}};
+                    endcase
+                    reference_result = value;
+                    if ((XLEN == 64) && word_mode)
+                        reference_result = {{(XLEN-32){value[31]}}, value[31:0]};
+                end
+            endfunction
+            assign m_result = reference_result(rs1, rs2, instr[14:12], is_word);
+`endif
+        end else begin : gen_base_i
+            assign m_result = {XLEN{1'b0}};
+        end
+    endgenerate
 
     assign imem_addr = pc;
     assign dmem_addr = alu_result;

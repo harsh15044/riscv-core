@@ -2,6 +2,7 @@
 
 module core_pipe #(
     parameter integer XLEN = 32,
+    parameter integer M_EXT = 0,
     parameter [XLEN-1:0] RESET_PC = 0,
     parameter [XLEN-1:0] TOHOST_ADDR = 'h10000010
 ) (
@@ -48,6 +49,8 @@ module core_pipe #(
     wire fetch_stop;
     wire front_flush;
     wire pc_stall, ifid_hold, exmem_flush;
+    wire idex_hold, md_cancel, md_busy, md_done, md_wait, md_start;
+    wire [XLEN-1:0] md_result;
 
     wire idex_flush;
     wire wb_reg_write;
@@ -108,11 +111,11 @@ module core_pipe #(
     //an unused source reads and carries register 0, so it can never match a later forwarding check.
     wire [4:0] id_rs1 = id_uses_rs1 ? ifid_instr[19:15] : 5'd0;
     wire [4:0] id_rs2 = id_uses_rs2 ? ifid_instr[24:20] : 5'd0;
-    //M instructions are not supported in this base-I core: treat them as illegal, like core_single.
-    wire id_illegal = id_decoded_illegal || id_is_muldiv;
+    //the compatibility build keeps M encodings illegal until explicitly enabled.
+    wire id_illegal = id_decoded_illegal || (id_is_muldiv && (M_EXT == 0));
     wire id_ok = !id_illegal;
 
-    decoder #(.XLEN(XLEN)) decode (
+    decoder #(.XLEN(XLEN), .M_EXT(M_EXT)) decode (
         .instr(ifid_instr), .reg_write(id_reg_write), .alu_a_sel(id_alu_a_sel),
         .alu_b_sel(id_alu_b_sel), .alu_op(id_alu_op), .is_word(id_is_word),
         .mem_read(id_mem_read), .mem_write(id_mem_write), .mem_size(id_mem_size),
@@ -140,9 +143,10 @@ module core_pipe #(
     reg idex_branch, idex_jal, idex_jalr;
     reg idex_mem_read, idex_mem_write, idex_mem_unsigned;
     reg idex_reg_write, idex_wb_sel, idex_halt;
+    reg idex_is_muldiv;
 
     always @(posedge clk) begin
-        if (rst || idex_flush || !ifid_valid) begin
+        if (rst || idex_flush || (!idex_hold && !ifid_valid)) begin
             //bubble: no instruction, no control, no side effect.
             idex_valid <= 1'b0;
             idex_pc <= {XLEN{1'b0}};
@@ -169,7 +173,8 @@ module core_pipe #(
             idex_reg_write <= 1'b0;
             idex_wb_sel <= WB_EXEC;
             idex_halt <= 1'b0;
-        end else begin
+            idex_is_muldiv <= 1'b0;
+        end else if (!idex_hold) begin
             //an illegal instruction travels as a no-op that only carries its diagnostic.
             idex_valid <= 1'b1;
             idex_pc <= ifid_pc;
@@ -196,6 +201,7 @@ module core_pipe #(
             idex_reg_write <= id_reg_write && id_ok;
             idex_wb_sel <= id_wb_sel;
             idex_halt <= id_halt && id_ok;
+            idex_is_muldiv <= id_is_muldiv && id_ok;
         end
     end
 
@@ -254,7 +260,8 @@ module core_pipe #(
     //taken branches and JAL use PC+imm; JALR clears bit 0 of rs1+imm; jumps write PC+4.
     wire [XLEN-1:0] ex_next_pc = (ex_branch_taken || idex_jal) ? ex_branch_target :
                                  idex_jalr ? (ex_alu_result & {{(XLEN-1){1'b1}}, 1'b0}) : ex_pc_plus4;
-    wire [XLEN-1:0] ex_result = (idex_jal || idex_jalr) ? ex_pc_plus4 : ex_alu_result;
+    wire [XLEN-1:0] ex_result = idex_is_muldiv ? md_result :
+                               (idex_jal || idex_jalr) ? ex_pc_plus4 : ex_alu_result;
     wire [1:0] ex_halt_reason = !idex_halt ? COMPLETE_NONE :
                                 idex_instr[20] ? COMPLETE_EBREAK : COMPLETE_ECALL;
     wire ex_halt = idex_valid && idex_halt;
@@ -472,12 +479,23 @@ module core_pipe #(
     end
 
     // ---- pipeline control ----
+    assign md_wait = idex_valid && idex_is_muldiv && !md_done;
+    assign md_start = (M_EXT != 0) && idex_valid && idex_is_muldiv &&
+                      !md_busy && !md_done && !md_cancel;
+    //the unit captures forwarded operands once; they need not stay available while EX waits.
+    muldiv #(.XLEN(XLEN)) arithmetic (
+        .clk(clk), .rst(rst), .cancel(md_cancel), .start(md_start),
+        .funct3(idex_instr[14:12]), .is_word(idex_is_word), .a(ex_rs1_val), .b(ex_rs2_val),
+        .busy(md_busy), .done(md_done), .result(md_result)
+    );
+
     hazard_unit hazards (
         .id_valid(ifid_valid), .id_uses_rs1(id_uses_rs1), .id_uses_rs2(id_uses_rs2),
         .id_rs1(id_rs1), .id_rs2(id_rs2), .ex_valid(idex_valid),
         .ex_mem_read(idex_mem_read), .ex_reg_write(idex_reg_write), .ex_rd(idex_rd),
         .rst(rst), .ex_redirect_req(ex_redirect_req), .ex_halt(ex_halt),
         .mem_complete(mem_complete), .completion_pending(pending), .completed(completed),
+        .md_wait(md_wait), .idex_stall(idex_hold), .md_cancel(md_cancel),
         .pc_redirect(ex_redirect), .pc_stall(pc_stall), .ifid_stall(ifid_hold),
         .ifid_flush(front_flush), .idex_flush(idex_flush), .exmem_flush(exmem_flush),
         .fetch_stop(fetch_stop)

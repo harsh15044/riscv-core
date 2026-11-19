@@ -16,12 +16,13 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from test_cpu import CONFIGS, Program, check_output, ins_b, ins_i, ins_s  # noqa: E402
 from test_cpu import RTL as SINGLE_RTL  # noqa: E402
+from compare_traces import compare_traces  # noqa: E402
 
 OUT = ROOT / "build" / "core_pipe"
 BLOCKS = tuple(path for path in SINGLE_RTL if path != "rtl/core/core_single.v")
-PIPE_RTL = (*BLOCKS, "rtl/core/forward_unit.v", "rtl/core/hazard_unit.v", "rtl/core/core_pipe.v")
+PIPE_RTL = (*BLOCKS, "rtl/core/forward_unit.v", "rtl/core/hazard_unit.v", "rtl/core/muldiv.v", "rtl/core/core_pipe.v")
 SOURCES = (*PIPE_RTL, "rtl/core/core_single.v", "rtl/core/rv_defs.vh", "sim/tb/tb_core_pipe.v",
-           "sim/tb/tb_cpu.v", "scripts/test_core_pipe.py", "scripts/test_cpu.py")
+           "sim/tb/tb_cpu.v", "scripts/test_core_pipe.py", "scripts/test_cpu.py", "scripts/compare_traces.py")
 NOP = 0x00000013
 ECALL, EBREAK, ILLEGAL = 0x00000073, 0x00100073, 0xffffffff
 SPACING = 3  # retain the original spaced programs alongside the forwarding cases
@@ -864,6 +865,9 @@ def main():
                                                   output, re.MULTILINE)
                         if len(control_rows) != len(programs):
                             raise RuntimeError(f"{stem}: missing or duplicate pipeline control summary")
+                        md_rows = re.findall(r"^PIPE_MD RUN=(\d+) STARTS=(\d+) STALLS=(\d+) CANCELLED=(\d+) RESETS=(\d+)$", output, re.M)
+                        if [tuple(map(int, row)) for row in md_rows] != [(n, 0, 0, 0, 0) for n in range(1, len(programs)+1)]:
+                            raise RuntimeError(f"{stem}: M activity in a base-I run")
                         for run_id, ((run_number, cycles, retired), program) in enumerate(zip(cycle_rows, programs), 1):
                             if (int(run_number) != run_id or int(retired) != len(program.trace)
                                     or int(cycles) < int(retired) + 4):
@@ -888,6 +892,7 @@ def main():
                             total_stalls += expected_hazards[1]
                             total_cancelled += expected_hazards[2]
                             total_resets += expected_hazards[3]
+                compare_traces(OUT / f"{stem}-single.trace", OUT / f"{stem}-pipe.trace")
                 results.append({"config": config, "case": name, "runs": len(programs),
                                 "retired": sum(len(p.trace) for p in programs),
                                 "load_stalls": sum(getattr(p, "load_stalls", 0) for p in programs),

@@ -4,6 +4,7 @@
 // Image-driven single-cycle CPU simulation with behavioural devices.
 module tb_cpu;
     parameter integer XLEN = 32;
+    parameter integer M_EXT = 0;
     parameter [XLEN-1:0] IMEM_BASE = 0;
     parameter [XLEN-1:0] DMEM_BASE = 'h10000;
     parameter [XLEN-1:0] MMIO_BASE = 'h10000000;
@@ -52,7 +53,7 @@ module tb_cpu;
     wire ram_we = accepted && dmem_write && ram_hit;
     wire [XLEN-1:0] store_payload = dmem_wdata >> (8 * (dmem_addr % B));
 
-    core_single #(.XLEN(XLEN), .RESET_PC(RESET_PC), .TOHOST_ADDR(TOHOST_ADDR)) dut (
+    core_single #(.XLEN(XLEN), .M_EXT(M_EXT), .RESET_PC(RESET_PC), .TOHOST_ADDR(TOHOST_ADDR)) dut (
         .clk(clk), .rst(rst), .imem_addr(imem_addr), .imem_instr(imem_instr),
         .imem_access_ok(imem_access_ok), .dmem_valid(dmem_valid), .dmem_write(dmem_write),
         .dmem_addr(dmem_addr), .dmem_size(dmem_size), .dmem_wdata(dmem_wdata),

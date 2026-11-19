@@ -11,7 +11,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "build" / "hazard_unit"
 SOURCES = ("rtl/core/hazard_unit.v", "sim/tb/tb_hazard_unit.v", "scripts/test_hazard_unit.py")
-EXPECTED_CHECKS = 2097296
+EXPECTED_CHECKS = 2097424
 
 
 def main():

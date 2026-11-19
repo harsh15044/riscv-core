@@ -2,6 +2,7 @@
 
 module tb_decoder;
     parameter integer XLEN = 32;
+    parameter integer M_EXT = 0;
     localparam integer EXPECTED_CHECKS = 24241;
 
     reg [31:0] instr;
@@ -43,7 +44,7 @@ module tb_decoder;
     localparam [22:0] C_STORE = C_RS1 | C_RS2 | C_IMM | C_MEMWRITE;
     localparam [22:0] C_BRANCH = C_RS1 | C_RS2 | C_PC | C_IMM | C_BR;
 
-    decoder #(.XLEN(XLEN)) dut (
+    decoder #(.XLEN(XLEN), .M_EXT(M_EXT)) dut (
         .instr(instr), .reg_write(reg_write), .alu_a_sel(alu_a_sel),
         .alu_b_sel(alu_b_sel), .alu_op(alu_op), .is_word(is_word),
         .mem_read(mem_read), .mem_write(mem_write), .mem_size(mem_size),
@@ -78,6 +79,11 @@ module tb_decoder;
         input [22:0] answer;
         begin
             instr = word;
+            if ((M_EXT != 0) && (word[31:25] == 7'd1) &&
+                ((word[6:0] == 7'h33) || ((XLEN == 64) && (word[6:0] == 7'h3b) &&
+                 ((word[14:12] == 0) || word[14]))))
+                answer = C_WRITE | C_RS1 | C_RS2 | (23'd1 << 4) |
+                         ((word[6:0] == 7'h3b) ? C_IS_WORD : 23'd0);
             #1;
             checks = checks + 1;
             if (controls !== answer) begin
