@@ -11,4 +11,5 @@ use the same instruction/data memories, UART and switch/LED registers. The wrapp
 remain single-cycle base-I for existing builds.
 
 Interfaces and reproducible simulation results are in `docs/interfaces.md` and `docs/verification.md`.
+To compile and run your own C or assembly programs, follow [the software guide](docs/software.md).
 FPGA synthesis, timing and physical board validation remain pending.

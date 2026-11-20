@@ -112,7 +112,7 @@ module tb_soc;
 
     integer run_id, runs, cycles, retired, max_cycles, drain;
     integer md_starts, md_waits, md_cancelled, md_resets, reset_on_m_busy, reset_wait, pending_seen;
-    integer expected_illegal, expected_error, expected_reason, switch_value;
+    integer expected_illegal, expected_error, expected_reason, switch_value, check_status;
     integer index, handle, trace_fd, ignored, uart_count, store_count, freeze;
     reg [31:0] expected_status;
     reg [63:0] expected_order;
@@ -196,7 +196,7 @@ module tb_soc;
         cycles = 0; trace_fd = 0;
         runs = 1; max_cycles = 100000; switch_value = 0;
         expected_illegal = 0; expected_error = 0;
-        expected_reason = 1; expected_status = 1;
+        expected_reason = 1; expected_status = 1; check_status = 1;
         reset_on_m_busy = 0;
         ignored = $value$plusargs("RUNS=%d", runs);
         ignored = $value$plusargs("MAX_CYCLES=%d", max_cycles);
@@ -205,10 +205,12 @@ module tb_soc;
         ignored = $value$plusargs("EXPECT_ERROR=%d", expected_error);
         ignored = $value$plusargs("EXPECT_REASON=%d", expected_reason);
         ignored = $value$plusargs("EXPECT_STATUS=%h", expected_status);
+        ignored = $value$plusargs("CHECK_STATUS=%d", check_status);
         ignored = $value$plusargs("RESET_ON_M_BUSY=%d", reset_on_m_busy);
         if ((runs < 1) || (max_cycles < 1) || (switch_value < 0) || (switch_value > 15) ||
             (N < 1) || ((expected_illegal != 0) && (expected_illegal != 1)) ||
             ((expected_error != 0) && (expected_error != 1)) ||
+            ((check_status != 0) && (check_status != 1)) ||
             ((reset_on_m_busy != 0) && (reset_on_m_busy != 1)) ||
             (reset_on_m_busy && ((PIPELINED == 0) || (M_EXT == 0))) ||
             (expected_reason < 1) || (expected_reason > 3)) fail("invalid run options");
@@ -298,7 +300,8 @@ module tb_soc;
                 fail("completion did not coincide with final retirement");
             if (dut.completion_pending || ((PIPELINED != 0) && !pending_seen))
                 fail("incorrect pending completion lifecycle");
-            if ((completion_reason !== expected_reason[1:0]) || (completion_status !== expected_status))
+            if ((completion_reason !== expected_reason[1:0]) ||
+                (check_status && (completion_status !== expected_status)))
                 fail("unexpected completion reason/status");
 
             // The CPU stays frozen while the UART finishes its last byte.

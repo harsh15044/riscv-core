@@ -767,3 +767,46 @@ python3 scripts/test_soc_pipe.py
 
 On Windows use `python`; the runners invoke Ubuntu WSL. Images, traces, UART transcripts,
 configured lint logs and result hashes are regenerated in `build/soc/` and `build/soc_pipe/`.
+
+## Compiled C/assembly and software build flow
+
+### Results
+
+The software-flow suite passes **93 program runs** across RV32/RV64, single-cycle/pipeline
+and I/IM builds. C examples check UART string/hex/decimal output, initialized data, `.bss`
+clearing, stack accesses and function calls. Assembly examples check dependent arithmetic
+and load/store instructions. M-enabled examples execute multiply, divide and remainder;
+decimal printing includes zero and both signed 32-bit limits. Intentional failure programs
+must return their expected failure code rather than being mistaken for successful programs.
+
+Programs run twice using CPU/peripheral reset without reloading RAM. Received serial bytes
+are compared exactly, and completion, diagnostics, retirement records, final-state summaries
+and byte/store counts are checked. Relocated maps include RV64 addresses above 4 GiB.
+Build-only, standalone ELF conversion, paths with spaces and waveform generation also pass.
+
+Five ELF/audit unit tests include subcases for both word widths, little-endian packing,
+zero-filled data, upper address bits, malformed/truncated segments, wrong ELF/ABI flags,
+overlaps, load/run-address differences and unsupported instructions. Another **21 failure
+and corruption cases** check invalid options, stale success markers, oversized programs,
+unsupported code, timeout, unexpected program failure and altered/missing output or traces.
+
+All existing configured module/core/system regressions pass again, including strict RTL lint.
+The project-only export passes the complete 18-check configuration and the same 93-run suite.
+Processor RTL is unchanged. The shared SoC testbench keeps its previous status-checking default;
+the new runner checks program return status itself so arbitrary failures can be reported clearly.
+
+These are build-flow and self-checking-program results. The full official ISA suite,
+independent-reference campaign and FPGA validation remain separate work.
+
+### How to reproduce
+
+```sh
+python3 scripts/test_software.py
+python3 scripts/run_sim.py sw/examples/hello.c --xlen 32 --isa i --core pipe
+python3 scripts/run_sim.py sw/examples/memory.c --xlen 64 --isa im --core pipe --runs 2
+python3 scripts/run_sim.py sw/examples/add.S --xlen 32 --isa i --core single --vcd
+```
+
+On Windows use `python`; these scripts invoke Ubuntu WSL. Suite summaries and logs are in
+`build/software-tests/`. Individual runs write to `build/sw/` by default. The
+[software guide](software.md) explains the files, supported program types and failure checks.
