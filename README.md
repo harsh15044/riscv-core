@@ -12,4 +12,8 @@ remain single-cycle base-I for existing builds.
 
 Interfaces and reproducible simulation results are in `docs/interfaces.md` and `docs/verification.md`.
 To compile and run your own C or assembly programs, follow [the software guide](docs/software.md).
+Run the combined verification campaign with `python scripts/regress.py --phase 4`;
+add `--ripes` to regenerate the independent reference results with Ripes.
+See [test results and instructions](docs/verification.md#compiled-programs-official-isa-tests-and-independent-results),
+including the unimplemented misaligned-access cases.
 FPGA synthesis, timing and physical board validation remain pending.

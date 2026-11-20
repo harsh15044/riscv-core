@@ -15,7 +15,7 @@ RTL = ("rtl/core/core_single.v", "rtl/core/core_pipe.v", "rtl/core/decoder.v", "
        "rtl/mem/dmem.v", "rtl/soc/uart_tx.v", "rtl/soc/mmio.v", "rtl/soc/soc_top.v")
 
 
-def check_output(output, trace, memory, runs, expected_uart=None):
+def check_output(output, trace, memory, runs, expected_uart=None, reason=1, expected_illegal=0, expected_error=0):
     """A simulator exit code alone is insufficient: require complete per-run evidence."""
     if re.search(r"^(FAIL\b|ERROR\b|FATAL\b|WARNING\b)", output, re.M):
         raise ValueError("simulation reported an error or warning")
@@ -37,14 +37,14 @@ def check_output(output, trace, memory, runs, expected_uart=None):
             raise ValueError("output contains an unexpected run number")
     result = []
     for run, row in enumerate(summaries, 1):
-        run_id, width, retired, reason, status, illegal, error, leds, uart_count, stores, words = row
+        run_id, width, retired, actual_reason, status, illegal, error, leds, uart_count, stores, words = row
         status = int(status, 16)
-        if (int(run_id), int(width), int(reason), int(illegal), int(error), int(words)) != (
-                run, memory.xlen, 1, 0, 0, memory.dmem_bytes // (memory.xlen // 8)):
+        if (int(run_id), int(width), int(actual_reason), int(illegal), int(error), int(words)) != (
+                run, memory.xlen, reason, expected_illegal, expected_error, memory.dmem_bytes // (memory.xlen // 8)):
             raise ValueError(f"run {run}: wrong configuration, completion or diagnostics")
-        if not status & 1 or status > 0xffffffff:
+        if (reason == 1 and (not status & 1 or status > 0xffffffff)) or (reason != 1 and status != 0):
             raise ValueError(f"run {run}: invalid TOHOST status")
-        outcome = "PASS" if status == 1 else "FAIL"
+        outcome = ("PASS" if status == 1 else "FAIL") if reason == 1 else "HALTED"
         if re.findall(rf"^CPU_OUTCOME RUN={run} (\S+)$", output, re.M) != [outcome]:
             raise ValueError(f"run {run}: missing/wrong outcome")
         serial = bytes(int(byte, 16) for n, byte in uart_rows if int(n) == run)
@@ -62,10 +62,12 @@ def check_output(output, trace, memory, runs, expected_uart=None):
         if len(records) != int(retired) or sum(packet[8] for packet in records) != int(stores):
             raise ValueError(f"run {run}: trace and final counts disagree")
         last = records[-1]
-        if (last[8], last[9], last[10], last[12] & 0xffffffff, last[13]) != (
+        if reason == 1 and (last[8], last[9], last[10], last[12] & 0xffffffff, last[13]) != (
                 1, memory.mmio_base + 16, 2, status, 1):
             raise ValueError(f"run {run}: final trace packet does not report the TOHOST store")
-        result.append({"run": run, "outcome": outcome, "exit_code": status >> 1, "status": status,
+        if reason != 1 and (last[3], last[13]) != (0x73 if reason == 2 else 0x100073, reason):
+            raise ValueError(f"run {run}: wrong halt instruction/packet")
+        result.append({"run": run, "outcome": outcome, "exit_code": status >> 1 if reason == 1 else None, "status": status,
                        "uart_hex": serial.hex(), "registers": dict(registers), "memory": dict(ram)})
     if runs > 1 and len({row["uart_hex"] for row in result}) != 1:
         raise ValueError("reset-only reruns produced different UART output")

@@ -18,7 +18,7 @@ M_OPS = set("mul mulh mulhsu mulhu div divu rem remu".split())
 M64_OPS = set("mulw divw divuw remw remuw".split())
 
 
-def audit_listing(listing, memory, isa, expected_bytes):
+def audit_listing(listing, memory, isa, expected_bytes, unsupported_words=()):
     allowed = BASE_OPS | (RV64_OPS if memory.xlen == 64 else set())
     if isa == "im":
         allowed |= M_OPS | (M64_OPS if memory.xlen == 64 else set())
@@ -29,7 +29,7 @@ def audit_listing(listing, memory, isa, expected_bytes):
             continue
         address, bits, operation = match.groups()
         address = int(address, 16)
-        if len(bits) != 8 or operation not in allowed or address % 4:
+        if len(bits) != 8 or address % 4 or (operation not in allowed and int(bits, 16) not in unsupported_words):
             raise ValueError(f"unsupported instruction at 0x{address:x}: {line.strip()}")
         if address in words or not memory.imem_base <= address < memory.imem_base + memory.imem_bytes:
             raise ValueError("invalid/duplicate instruction address in disassembly")
@@ -63,12 +63,13 @@ def build(args):
              "-I", str(ROOT / "sw/common"), *definitions, "-T", str(ROOT / "sw/common/link.ld"),
              "-Wl,--no-relax,--gc-sections,--build-id=none,--orphan-handling=error",
              f"-Wl,-Map={out / 'program.map'}"]
-    runtime = [ROOT / "sw/common/crt0.S", ROOT / "sw/common/print.c"]
+    flags += [option for directory in getattr(args, "include", []) for option in ("-I", str(directory.resolve(strict=True)))]
+    runtime = [] if getattr(args, "bare", False) else [ROOT / "sw/common/crt0.S", ROOT / "sw/common/print.c"]
     run_tool([gcc, *flags, *runtime, *sources, "-o", elf], out / "compile.log", env)
     listing = run_tool([objdump, "-d", "-z", "-M", "no-aliases", elf], out / "program.dis", env)
     info = convert(elf, memory, out)
     executable_bytes = sum(s["file_bytes"] for s in info["segments"] if s["memory"] == "imem")
-    instructions = audit_listing(listing, memory, isa, executable_bytes)
+    instructions = audit_listing(listing, memory, isa, executable_bytes, getattr(args, "_test_illegal_words", ()))
     inputs = [*sources, *runtime, ROOT / "sw/common/link.ld", ROOT / "sw/common/mmio.h", ROOT / "sw/common/print.h"]
     metadata = {"xlen": memory.xlen, "isa": isa, "phase": args.phase, "map": map_dict(memory),
                 "sources": [str(path) for path in sources], "versions": versions,

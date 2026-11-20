@@ -63,6 +63,8 @@ def add_build_options(parser):
     parser.add_argument("--isa", choices=("i", "im"), help="default: i for phases 1/2, im otherwise")
     parser.add_argument("--phase", type=int, choices=range(1, 7), default=3)
     parser.add_argument("--tool-prefix", help="compiler prefix, e.g. riscv-none-elf-")
+    parser.add_argument("--bare", action="store_true", help="assembly supplies _start instead of the common runtime")
+    parser.add_argument("--include", action="append", type=Path, default=[], help="additional compiler include directory")
     parser.add_argument("--out-dir", type=Path, help="default: build/sw/<program>-rv<XLEN><ISA>")
 
 

@@ -810,3 +810,94 @@ python3 scripts/run_sim.py sw/examples/add.S --xlen 32 --isa i --core single --v
 On Windows use `python`; these scripts invoke Ubuntu WSL. Suite summaries and logs are in
 `build/software-tests/`. Individual runs write to `build/sw/` by default. The
 [software guide](software.md) explains the files, supported program types and failure checks.
+
+## Compiled programs, official ISA tests and independent results
+
+### Results
+
+The two official `ma_data.S` tests are reported as
+**FAIL: misaligned loads and stores are not implemented**.
+They require successful unaligned transfers; our CPU currently rejects them. The full
+regression therefore returns a nonzero exit status. The two `fence_i.S` tests remain excluded
+because self-modifying code and FENCE.I are outside the supported design.
+
+The complete project-only run records **811 PASS entries, two FAIL entries, two exclusions
+and one RV32 not-applicable case**. All 19 module, system and checker gates pass, including
+strict lint. The only failing files are the two misaligned-access tests described above.
+
+The compiled assembly and C campaign passes **196 core runs**. The assembly tests cover
+arithmetic, shifts, memory, branches/jumps, forwarding, load-use dependencies, flushes,
+M operations, completion, MMIO, high addresses and rejected accesses. Eight C programs
+check Fibonacci, factorial, sorting, matrix multiplication, primes, GCD, string reversal
+and reset behavior. Their serial output matches separately specified answers and host C runs.
+Every program configuration is run twice without reloading RAM. RV32 does not run the RV64-only test.
+
+The pinned [riscv-tests](https://github.com/riscv-software-src/riscv-tests) revision is
+`3df703cd52d5f0d8224e3c50bf03c6cb70efff98`, with environment submodule
+`6de71edb142be36319e380ce782c3d1830c65d68`. The **113 supported files** pass on both cores:
+
+| Suite | Passing files | Passing core runs | Failed files | Excluded files |
+|---|---:|---:|---:|---:|
+| RV32 UI | 40 | 160 | 1 | 1 |
+| RV32 UM | 8 | 16 | 0 | 0 |
+| RV64 UI | 52 | 208 | 1 | 1 |
+| RV64 UM | 13 | 26 | 0 | 0 |
+| Total | 113 | 410 | 2 | 2 |
+
+UI tests run with M disabled and enabled. UM tests run with M enabled. The upstream
+instruction checks are unchanged; the local header supplies startup/completion without CSRs.
+`rv32ui/fence_i.S` and `rv64ui/fence_i.S` require FENCE.I and instruction-memory writes.
+`rv32ui/ma_data.S` and `rv64ui/ma_data.S` require successful misaligned transfers.
+The two misaligned-access files are failures, not exclusions. Each is run on both cores
+with M disabled and enabled. The manifest records the missing implementation explicitly.
+
+Independent Ripes captures cover **20 program/width combinations and 40 core runs**.
+Each checks the labelled checkpoint, 13 registers and 256 physical memory bytes, with
+signed/unsigned loads at every naturally aligned lane. Other cases cover base-I operation
+families, control flow, an algorithm, RV64 word forms and M exceptions. Both cores also
+produce matching deterministic retirement traces. Image, source, map and expected-state
+hashes must match the recorded reference evidence. Compact expected values are stored in
+`docs/reference/expected.json`; they were captured from Ripes independently of either RTL core.
+
+The reference uses the unmodified Ripes 2.3.1 functional ISA models. A visual-model word-division
+issue was found in RV64_SS, so the checks use RV32_ISS/RV64_ISS from the same release.
+No word test was dropped or RTL result used as a reference value.
+
+Thirteen checker tests exercise missing manifest requirements, stale/corrupted expected values,
+incorrect register/memory values, genuine upstream edits, damaged caches and concurrent
+cache builds. Runtime inputs are hashed before and after the regression so edits during
+a run cannot silently inherit a passing result. No processor RTL change was required.
+
+### How to reproduce
+
+```sh
+python3 scripts/regress.py --phase 4
+```
+
+On Windows use `python`; the runner uses Ubuntu WSL. Official tests are downloaded at the
+pinned revision into `build/tools/` if needed. Our adapter supplies startup and completion;
+no upstream test source is included in this repository. Smaller groups can be selected with
+`--group programs`, `--group official` or `--group reference`; those report only their own
+scope. Summary output is in `build/regress.md` and `build/regress/results.json`.
+
+Normal reference checks use the stored expected values and do not launch or download Ripes.
+To regenerate independent reference results during the comparison, use:
+
+```sh
+python3 scripts/regress.py --phase 4 --group reference --ripes
+```
+
+The flag first looks for a compatible Ripes executable on PATH, in common application
+locations or in the local cache. If none is found, it downloads the pinned official release
+and verifies its checksum. Set `RIPES_BIN` in the tool environment (Ubuntu when using WSL)
+for an executable in another location. An explicitly
+selected incompatible executable produces an error. Other installed versions are left unchanged.
+Fresh output is saved under `build/` and compared with the stored answers and both CPU cores;
+the stored expected file is never overwritten by this check. A mismatch fails the comparison.
+The same flag can be added to the full regression command.
+
+Ripes [2.3.1](https://github.com/mortbopet/Ripes/releases/tag/v2.3.1), source revision
+`6b0a23d99550b8faee482bf159826c1d6efc6fce`, is the independent reference tool.
+Live execution has been verified on Windows/WSL. Native Linux/macOS execution remains
+unverified; Linux may require Qt/runtime libraries. Another laptop and physical FPGA
+operation still require their own execution evidence.

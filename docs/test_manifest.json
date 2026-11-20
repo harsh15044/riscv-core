@@ -1,0 +1,3450 @@
+{
+  "schema": 1,
+  "upstream": {
+    "url": "https://github.com/riscv-software-src/riscv-tests.git",
+    "commit": "3df703cd52d5f0d8224e3c50bf03c6cb70efff98",
+    "env_commit": "6de71edb142be36319e380ce782c3d1830c65d68"
+  },
+  "gates": [
+    {
+      "script": "scripts/test_imm_gen.py",
+      "phase": 1
+    },
+    {
+      "script": "scripts/test_branch_unit.py",
+      "phase": 1
+    },
+    {
+      "script": "scripts/test_regfile.py",
+      "phase": 1
+    },
+    {
+      "script": "scripts/test_decoder.py",
+      "phase": 1
+    },
+    {
+      "script": "scripts/test_lsu_align.py",
+      "phase": 1
+    },
+    {
+      "script": "scripts/test_memories.py",
+      "phase": 1
+    },
+    {
+      "script": "scripts/test_core_single.py",
+      "phase": 1
+    },
+    {
+      "script": "scripts/test_cpu.py",
+      "phase": 1
+    },
+    {
+      "script": "scripts/test_uart_tx.py",
+      "phase": 1
+    },
+    {
+      "script": "scripts/test_mmio.py",
+      "phase": 1
+    },
+    {
+      "script": "scripts/test_soc.py",
+      "phase": 1
+    },
+    {
+      "script": "scripts/test_forward_unit.py",
+      "phase": 2
+    },
+    {
+      "script": "scripts/test_hazard_unit.py",
+      "phase": 2
+    },
+    {
+      "script": "scripts/test_core_pipe.py",
+      "phase": 2
+    },
+    {
+      "script": "scripts/test_muldiv.py",
+      "phase": 3
+    },
+    {
+      "script": "scripts/test_m_core.py",
+      "phase": 3
+    },
+    {
+      "script": "scripts/test_soc_pipe.py",
+      "phase": 3
+    },
+    {
+      "script": "scripts/test_software.py",
+      "phase": 3
+    },
+    {
+      "script": "scripts/test_verification.py",
+      "phase": 4
+    }
+  ],
+  "cases": [
+    {
+      "id": "t01",
+      "source": "sw/tests/t01_alu.S",
+      "kind": "assembly",
+      "phase": 1,
+      "widths": [
+        32,
+        64
+      ],
+      "isa": "i",
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "trace",
+      "runs": 2,
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "uart": ""
+    },
+    {
+      "id": "t02",
+      "source": "sw/tests/t02_immediate.S",
+      "kind": "assembly",
+      "phase": 1,
+      "widths": [
+        32,
+        64
+      ],
+      "isa": "i",
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "trace",
+      "runs": 2,
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "uart": ""
+    },
+    {
+      "id": "t03",
+      "source": "sw/tests/t03_shifts.S",
+      "kind": "assembly",
+      "phase": 1,
+      "widths": [
+        32,
+        64
+      ],
+      "isa": "i",
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "trace",
+      "runs": 2,
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "uart": ""
+    },
+    {
+      "id": "t04",
+      "source": "sw/tests/t04_memory.S",
+      "kind": "assembly",
+      "phase": 1,
+      "widths": [
+        32,
+        64
+      ],
+      "isa": "i",
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "trace",
+      "runs": 2,
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "uart": ""
+    },
+    {
+      "id": "t05",
+      "source": "sw/tests/t05_branches.S",
+      "kind": "assembly",
+      "phase": 1,
+      "widths": [
+        32,
+        64
+      ],
+      "isa": "i",
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "trace",
+      "runs": 2,
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "uart": ""
+    },
+    {
+      "id": "t06",
+      "source": "sw/tests/t06_jumps.S",
+      "kind": "assembly",
+      "phase": 1,
+      "widths": [
+        32,
+        64
+      ],
+      "isa": "i",
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "trace",
+      "runs": 2,
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "uart": ""
+    },
+    {
+      "id": "t07",
+      "source": "sw/tests/t07_forwarding.S",
+      "kind": "assembly",
+      "phase": 2,
+      "widths": [
+        32,
+        64
+      ],
+      "isa": "i",
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "trace",
+      "runs": 2,
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "uart": ""
+    },
+    {
+      "id": "t08",
+      "source": "sw/tests/t08_load_use.S",
+      "kind": "assembly",
+      "phase": 2,
+      "widths": [
+        32,
+        64
+      ],
+      "isa": "i",
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "trace",
+      "runs": 2,
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "uart": ""
+    },
+    {
+      "id": "t09",
+      "source": "sw/tests/t09_flush.S",
+      "kind": "assembly",
+      "phase": 2,
+      "widths": [
+        32,
+        64
+      ],
+      "isa": "i",
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "trace",
+      "runs": 2,
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "uart": "",
+      "illegal_words": [
+        4294967295
+      ]
+    },
+    {
+      "id": "t10",
+      "source": "sw/tests/t10_multiply.S",
+      "kind": "assembly",
+      "phase": 3,
+      "widths": [
+        32,
+        64
+      ],
+      "isa": "im",
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "trace",
+      "runs": 2,
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "uart": ""
+    },
+    {
+      "id": "t11",
+      "source": "sw/tests/t11_divide.S",
+      "kind": "assembly",
+      "phase": 3,
+      "widths": [
+        32,
+        64
+      ],
+      "isa": "im",
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "trace",
+      "runs": 2,
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "uart": ""
+    },
+    {
+      "id": "t12",
+      "source": "sw/tests/t12_rv64.S",
+      "kind": "assembly",
+      "phase": 3,
+      "widths": [
+        64
+      ],
+      "isa": "im",
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "trace",
+      "runs": 2,
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "uart": ""
+    },
+    {
+      "id": "t13",
+      "source": "sw/tests/t13_m_dependencies.S",
+      "kind": "assembly",
+      "phase": 3,
+      "widths": [
+        32,
+        64
+      ],
+      "isa": "im",
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "trace",
+      "runs": 2,
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "uart": ""
+    },
+    {
+      "id": "t14",
+      "source": "sw/tests/t14_completion.S",
+      "kind": "assembly",
+      "phase": 1,
+      "widths": [
+        32,
+        64
+      ],
+      "isa": "i",
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "trace",
+      "runs": 2,
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "uart": "",
+      "illegal_words": [
+        4294967295
+      ]
+    },
+    {
+      "id": "t15",
+      "source": "sw/tests/t15_mmio.S",
+      "kind": "assembly",
+      "phase": 1,
+      "widths": [
+        32,
+        64
+      ],
+      "isa": "i",
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "output",
+      "runs": 2,
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "uart": "M"
+    },
+    {
+      "id": "t16",
+      "source": "sw/tests/t16_address.S",
+      "kind": "assembly",
+      "phase": 1,
+      "widths": [
+        32,
+        64
+      ],
+      "isa": "i",
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "trace",
+      "runs": 2,
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "uart": "",
+      "bare": true,
+      "map": {
+        "dmem_base": 2147483648
+      },
+      "error_by_width": {
+        "32": 0,
+        "64": 1
+      }
+    },
+    {
+      "id": "t17",
+      "source": "sw/tests/t17_access.S",
+      "kind": "assembly",
+      "phase": 1,
+      "widths": [
+        32,
+        64
+      ],
+      "isa": "i",
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "trace",
+      "runs": 2,
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 1,
+      "uart": "",
+      "illegal_by_width": {
+        "32": 1,
+        "64": 0
+      },
+      "illegal_words": [
+        12931
+      ]
+    },
+    {
+      "id": "c-fibonacci",
+      "source": "sw/programs/fibonacci.c",
+      "kind": "c",
+      "phase": 4,
+      "widths": [
+        32,
+        64
+      ],
+      "isa": "im",
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "output",
+      "runs": 2,
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "uart": "fibonacci(20): 6765\n"
+    },
+    {
+      "id": "c-factorial",
+      "source": "sw/programs/factorial.c",
+      "kind": "c",
+      "phase": 4,
+      "widths": [
+        32,
+        64
+      ],
+      "isa": "im",
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "output",
+      "runs": 2,
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "uart": "factorial(10): 3628800\n"
+    },
+    {
+      "id": "c-bubble_sort",
+      "source": "sw/programs/bubble_sort.c",
+      "kind": "c",
+      "phase": 4,
+      "widths": [
+        32,
+        64
+      ],
+      "isa": "im",
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "output",
+      "runs": 2,
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "uart": "sorted checksum: 225\n"
+    },
+    {
+      "id": "c-matrix",
+      "source": "sw/programs/matrix.c",
+      "kind": "c",
+      "phase": 4,
+      "widths": [
+        32,
+        64
+      ],
+      "isa": "im",
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "output",
+      "runs": 2,
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "uart": "matrix sum: 621\n"
+    },
+    {
+      "id": "c-primes",
+      "source": "sw/programs/primes.c",
+      "kind": "c",
+      "phase": 4,
+      "widths": [
+        32,
+        64
+      ],
+      "isa": "im",
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "output",
+      "runs": 2,
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "uart": "prime sum: 1060\n"
+    },
+    {
+      "id": "c-gcd",
+      "source": "sw/programs/gcd.c",
+      "kind": "c",
+      "phase": 4,
+      "widths": [
+        32,
+        64
+      ],
+      "isa": "im",
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "output",
+      "runs": 2,
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "uart": "gcd(252,198): 18\n"
+    },
+    {
+      "id": "c-reverse",
+      "source": "sw/programs/reverse.c",
+      "kind": "c",
+      "phase": 4,
+      "widths": [
+        32,
+        64
+      ],
+      "isa": "im",
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "output",
+      "runs": 2,
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "uart": "reverse: erutcetihcra\n"
+    },
+    {
+      "id": "t18",
+      "source": "sw/programs/t18_reset.c",
+      "kind": "c",
+      "phase": 4,
+      "widths": [
+        32,
+        64
+      ],
+      "isa": "im",
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "output",
+      "runs": 2,
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "uart": "reset sum: 20\n"
+    }
+  ],
+  "official": [
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/add.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/addi.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/and.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/andi.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/auipc.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/beq.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/bge.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/bgeu.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/blt.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/bltu.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/bne.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/fence_i.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "EXCLUDED",
+      "exclusion": "Requires FENCE.I and self-modifying instruction memory; these are unsupported."
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/jal.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/jalr.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/lb.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/lbu.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/ld_st.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/lh.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/lhu.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/lui.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/lw.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/ma_data.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "FAIL",
+      "failure": "Misaligned loads and stores are not implemented."
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/or.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/ori.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/sb.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/sh.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/simple.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/sll.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/slli.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/slt.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/slti.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/sltiu.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/sltu.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/sra.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/srai.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/srl.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/srli.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/st_ld.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/sub.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/sw.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/xor.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32ui/xori.S",
+      "suite": "rv32ui",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32um/div.S",
+      "suite": "rv32um",
+      "xlen": 32,
+      "isa": "im",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32um/divu.S",
+      "suite": "rv32um",
+      "xlen": 32,
+      "isa": "im",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32um/mul.S",
+      "suite": "rv32um",
+      "xlen": 32,
+      "isa": "im",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32um/mulh.S",
+      "suite": "rv32um",
+      "xlen": 32,
+      "isa": "im",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32um/mulhsu.S",
+      "suite": "rv32um",
+      "xlen": 32,
+      "isa": "im",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32um/mulhu.S",
+      "suite": "rv32um",
+      "xlen": 32,
+      "isa": "im",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32um/rem.S",
+      "suite": "rv32um",
+      "xlen": 32,
+      "isa": "im",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv32um/remu.S",
+      "suite": "rv32um",
+      "xlen": 32,
+      "isa": "im",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/add.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/addi.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/addiw.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/addw.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/and.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/andi.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/auipc.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/beq.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/bge.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/bgeu.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/blt.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/bltu.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/bne.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/fence_i.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "EXCLUDED",
+      "exclusion": "Requires FENCE.I and self-modifying instruction memory; these are unsupported."
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/jal.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/jalr.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/lb.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/lbu.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/ld.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/ld_st.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/lh.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/lhu.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/lui.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/lw.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/lwu.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/ma_data.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "FAIL",
+      "failure": "Misaligned loads and stores are not implemented."
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/or.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/ori.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/sb.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/sd.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/sh.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/simple.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/sll.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/slli.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/slliw.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/sllw.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/slt.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/slti.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/sltiu.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/sltu.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/sra.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/srai.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/sraiw.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/sraw.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/srl.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/srli.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/srliw.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/srlw.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/st_ld.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/sub.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/subw.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/sw.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/xor.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64ui/xori.S",
+      "suite": "rv64ui",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "i",
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64um/div.S",
+      "suite": "rv64um",
+      "xlen": 64,
+      "isa": "im",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64um/divu.S",
+      "suite": "rv64um",
+      "xlen": 64,
+      "isa": "im",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64um/divuw.S",
+      "suite": "rv64um",
+      "xlen": 64,
+      "isa": "im",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64um/divw.S",
+      "suite": "rv64um",
+      "xlen": 64,
+      "isa": "im",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64um/mul.S",
+      "suite": "rv64um",
+      "xlen": 64,
+      "isa": "im",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64um/mulh.S",
+      "suite": "rv64um",
+      "xlen": 64,
+      "isa": "im",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64um/mulhsu.S",
+      "suite": "rv64um",
+      "xlen": 64,
+      "isa": "im",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64um/mulhu.S",
+      "suite": "rv64um",
+      "xlen": 64,
+      "isa": "im",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64um/mulw.S",
+      "suite": "rv64um",
+      "xlen": 64,
+      "isa": "im",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64um/rem.S",
+      "suite": "rv64um",
+      "xlen": 64,
+      "isa": "im",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64um/remu.S",
+      "suite": "rv64um",
+      "xlen": 64,
+      "isa": "im",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64um/remuw.S",
+      "suite": "rv64um",
+      "xlen": 64,
+      "isa": "im",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    },
+    {
+      "file": "third_party/riscv-tests/isa/rv64um/remw.S",
+      "suite": "rv64um",
+      "xlen": 64,
+      "isa": "im",
+      "phase": 4,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "hardware_isas": [
+        "im"
+      ],
+      "profile": "trace",
+      "reason": 1,
+      "exit": 0,
+      "illegal": 0,
+      "error": 0,
+      "status": "REQUIRED"
+    }
+  ],
+  "reference": {
+    "directory": "docs/reference",
+    "checker": "scripts/check_reference.py",
+    "required": true
+  },
+  "edge_evidence": {
+    "t14": [
+      "scripts/test_cpu.py",
+      "scripts/test_core_pipe.py",
+      "scripts/test_m_core.py",
+      "scripts/test_soc_pipe.py"
+    ],
+    "t15": [
+      "scripts/test_mmio.py",
+      "scripts/test_soc.py",
+      "scripts/test_soc_pipe.py"
+    ],
+    "t16": [
+      "scripts/test_memories.py",
+      "sim/tb/test_sw_tools.py"
+    ],
+    "t17": [
+      "scripts/test_lsu_align.py",
+      "scripts/test_memories.py",
+      "scripts/test_decoder.py",
+      "scripts/test_core_pipe.py"
+    ]
+  },
+  "references": [
+    {
+      "id": "alu-rv32",
+      "source": "sw/reference/alu.S",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 1,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "state",
+      "reason": 2,
+      "illegal": 0,
+      "error": 0,
+      "evidence": "docs/reference/expected.json"
+    },
+    {
+      "id": "alu-rv64",
+      "source": "sw/reference/alu.S",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 1,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "state",
+      "reason": 2,
+      "illegal": 0,
+      "error": 0,
+      "evidence": "docs/reference/expected.json"
+    },
+    {
+      "id": "immediate-rv32",
+      "source": "sw/reference/immediate.S",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 1,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "state",
+      "reason": 2,
+      "illegal": 0,
+      "error": 0,
+      "evidence": "docs/reference/expected.json"
+    },
+    {
+      "id": "immediate-rv64",
+      "source": "sw/reference/immediate.S",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 1,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "state",
+      "reason": 2,
+      "illegal": 0,
+      "error": 0,
+      "evidence": "docs/reference/expected.json"
+    },
+    {
+      "id": "shifts-rv32",
+      "source": "sw/reference/shifts.S",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 1,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "state",
+      "reason": 2,
+      "illegal": 0,
+      "error": 0,
+      "evidence": "docs/reference/expected.json"
+    },
+    {
+      "id": "shifts-rv64",
+      "source": "sw/reference/shifts.S",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 1,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "state",
+      "reason": 2,
+      "illegal": 0,
+      "error": 0,
+      "evidence": "docs/reference/expected.json"
+    },
+    {
+      "id": "control-rv32",
+      "source": "sw/reference/control.S",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 1,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "state",
+      "reason": 2,
+      "illegal": 0,
+      "error": 0,
+      "evidence": "docs/reference/expected.json"
+    },
+    {
+      "id": "control-rv64",
+      "source": "sw/reference/control.S",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 1,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "state",
+      "reason": 2,
+      "illegal": 0,
+      "error": 0,
+      "evidence": "docs/reference/expected.json"
+    },
+    {
+      "id": "memory-rv32",
+      "source": "sw/reference/memory.S",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 1,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "state",
+      "reason": 2,
+      "illegal": 0,
+      "error": 0,
+      "evidence": "docs/reference/expected.json"
+    },
+    {
+      "id": "memory-rv64",
+      "source": "sw/reference/memory.S",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 1,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "state",
+      "reason": 2,
+      "illegal": 0,
+      "error": 0,
+      "evidence": "docs/reference/expected.json"
+    },
+    {
+      "id": "memory_unsigned-rv32",
+      "source": "sw/reference/memory_unsigned.S",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 1,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "state",
+      "reason": 2,
+      "illegal": 0,
+      "error": 0,
+      "evidence": "docs/reference/expected.json"
+    },
+    {
+      "id": "memory_unsigned-rv64",
+      "source": "sw/reference/memory_unsigned.S",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 1,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "state",
+      "reason": 2,
+      "illegal": 0,
+      "error": 0,
+      "evidence": "docs/reference/expected.json"
+    },
+    {
+      "id": "algorithm-rv32",
+      "source": "sw/reference/algorithm.S",
+      "xlen": 32,
+      "isa": "i",
+      "phase": 1,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "state",
+      "reason": 2,
+      "illegal": 0,
+      "error": 0,
+      "evidence": "docs/reference/expected.json"
+    },
+    {
+      "id": "algorithm-rv64",
+      "source": "sw/reference/algorithm.S",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 1,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "state",
+      "reason": 2,
+      "illegal": 0,
+      "error": 0,
+      "evidence": "docs/reference/expected.json"
+    },
+    {
+      "id": "word-rv64",
+      "source": "sw/reference/word.S",
+      "xlen": 64,
+      "isa": "i",
+      "phase": 1,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "state",
+      "reason": 2,
+      "illegal": 0,
+      "error": 0,
+      "evidence": "docs/reference/expected.json"
+    },
+    {
+      "id": "multiply-rv32",
+      "source": "sw/reference/multiply.S",
+      "xlen": 32,
+      "isa": "im",
+      "phase": 3,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "state",
+      "reason": 2,
+      "illegal": 0,
+      "error": 0,
+      "evidence": "docs/reference/expected.json"
+    },
+    {
+      "id": "multiply-rv64",
+      "source": "sw/reference/multiply.S",
+      "xlen": 64,
+      "isa": "im",
+      "phase": 3,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "state",
+      "reason": 2,
+      "illegal": 0,
+      "error": 0,
+      "evidence": "docs/reference/expected.json"
+    },
+    {
+      "id": "divide-rv32",
+      "source": "sw/reference/divide.S",
+      "xlen": 32,
+      "isa": "im",
+      "phase": 3,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "state",
+      "reason": 2,
+      "illegal": 0,
+      "error": 0,
+      "evidence": "docs/reference/expected.json"
+    },
+    {
+      "id": "divide-rv64",
+      "source": "sw/reference/divide.S",
+      "xlen": 64,
+      "isa": "im",
+      "phase": 3,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "state",
+      "reason": 2,
+      "illegal": 0,
+      "error": 0,
+      "evidence": "docs/reference/expected.json"
+    },
+    {
+      "id": "word_m-rv64",
+      "source": "sw/reference/word_m.S",
+      "xlen": 64,
+      "isa": "im",
+      "phase": 3,
+      "cores": [
+        "single",
+        "pipe"
+      ],
+      "profile": "state",
+      "reason": 2,
+      "illegal": 0,
+      "error": 0,
+      "evidence": "docs/reference/expected.json"
+    }
+  ]
+}
