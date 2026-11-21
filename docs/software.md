@@ -76,3 +76,35 @@ globals are kept across reset, so rebuild those inputs yourself before each run.
 For assembly, use a `.S` file, export `main`, put the return code in `a0` and use `ret`.
 The examples in `sw/examples` show both styles.
 
+## Combined RV64 board demo
+
+`sw/examples/board_demo.c` and `board_checks.S` run memory/stack, forwarding/load-use,
+branch/jump, RV64 word and M-instruction checks in one image. C prints the results; assembly
+keeps the dependent instructions adjacent. Failure prints the group/check number and returns
+a nonzero code. Success prints `ALL PASS` and returns zero for the green status LED.
+
+```powershell
+python scripts/test_board_demo.py
+```
+
+This builds RV64IM and simulates only this image twice with CPU reset, retained RAM and
+the board UART divider of 434 cycles/bit. Both runs must match:
+
+```text
+RV64IM demo
+Memory OK
+Hazards OK
+Branches OK
+RV64 OK
+M OK
+IO OK
+ALL PASS
+```
+
+Use the resulting `build/fpga/board-rv64/imem.mem` and `dmem.mem` in Vivado, with
+`top_arty`, `XLEN=64` and `M_EXT=1`. Set `IMEM_INIT`/`DMEM_INIT` to their absolute paths.
+Rebuild synthesis/implementation, check timing and generate/program the bitstream.
+At 115200 baud, press BTN0 twice and compare each run with `expected-uart.txt` in the same
+output directory. Ordinary LEDs display the switch value sampled during each run;
+the RGB result should finish green. The program does not provide a switch menu.
+

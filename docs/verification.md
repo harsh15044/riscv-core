@@ -899,5 +899,82 @@ The same flag can be added to the full regression command.
 Ripes [2.3.1](https://github.com/mortbopet/Ripes/releases/tag/v2.3.1), source revision
 `6b0a23d99550b8faee482bf159826c1d6efc6fce`, is the independent reference tool.
 Live execution has been verified on Windows/WSL. Native Linux/macOS execution remains
-unverified; Linux may require Qt/runtime libraries. Another laptop and physical FPGA
-operation still require their own execution evidence.
+unverified; Linux may require Qt/runtime libraries. Another-laptop execution remains pending.
+The following sections record the subsequent FPGA demonstrations.
+
+## Arty A7-100T board connections
+
+### Results
+
+The board wrapper passed **84 full program runs and 168 decoded UART bytes** across RV32/RV64,
+with M disabled and enabled. Each case runs twice with reset only. Tests check switches reaching
+the program-controlled LEDs, retained RAM, arithmetic results, button reset during UART/division,
+clock-lock loss/recovery and the final RGB indication after the last UART byte.
+PASS, failure, invalid TOHOST status, ECALL/EBREAK and illegal/access-error cases are covered.
+
+The reset circuit passed **75 checks**, including short pulses at different clock phases,
+reassertion during release and reset with a stopped clock. All four configurations pass strict
+Verilator lint. Seven deliberately broken clock/reset/status/pin variants were rejected.
+
+Vivado 2025.2 RTL elaboration passes for RV32IM and RV64IM on `xc7a100tcsg324-1`, using real
+PLL/clock-buffer primitives and all 14 pin assignments. It reports no critical warnings or errors.
+Existing processor modules still emit declaration-order, zero-replication and unused/debug-port
+warnings; this is not a warning-free synthesis result.
+
+Simulation uses small PLL/BUFG stand-ins to exercise the surrounding logic. It cannot establish
+physical clock behaviour or timing. A subsequent RV32IM Hello build was routed at 50 MHz with
+WNS +5.431 ns, WHS +0.046 ns and zero TNS/THS. Its placed reports show 4,737 LUTs, 1,840 flip-flops,
+four DSPs and zero block RAM tiles. Expected UART output and steady green after reset were
+confirmed on the board. External I/O-delay and methodology warnings remain; this is not a
+fully clean constraint signoff. RV64IM also meets the configured 50 MHz internal timing:
+WNS +2.288 ns, WHS +0.031 ns and zero TNS/THS. Its combined demo produced the expected
+UART output on the board. Its second physical reset run and explicit final RGB confirmation
+are deferred. No higher-frequency build has been tested.
+
+### How to reproduce
+
+```sh
+python scripts/test_arty.py
+```
+
+On Windows the command uses the installed Ubuntu WSL tools. Logs, generated test images and
+source-hashed results are saved in `build/arty/`. The runner checks pin coverage, both widths/M
+settings, actual UART bit timing and reset behaviour. It does not access the board.
+
+For Vivado, select `top_arty`, add processor RTL plus the three board `.v` files, set the
+`rtl/core` include directory and add `arty_a7_100t.xdc`. Supply matching `IMEM_INIT`/`DMEM_INIT`
+images. Open the elaborated design for each `XLEN` value with `M_EXT=1`.
+Do not add `sim/tb/arty_clock_models.v` to the Vivado design sources.
+
+## Combined RV64IM demonstration program
+
+### Results
+
+The C/assembly image passed two pipelined-SoC runs with CPU reset and no memory reload.
+Each run returned zero, reported no illegal/access diagnostics and produced the same 73 UART
+bytes at 434 clocks/bit. Its six groups check memory/stack/reset, forwarding/load-use, control
+flow, 64-bit/word operations, M arithmetic and switch/LED MMIO before printing `ALL PASS`.
+
+Assembly fixes the instruction order for dependent ALU/load/store/branch sequences and
+wrong-path stores after taken branches, JAL and JALR. All 13 M forms are present, including
+divide-by-zero, signed overflow and dirty upper halves in word operations. The executed
+trace/disassembly confirms the intended adjacent hazard pairs in both runs. A deliberately
+incorrect expected answer in a disposable copy produces the failure message and nonzero
+return/status; the successful images remain unchanged. No processor RTL changes were needed.
+
+Only this image was tested for this step. It was subsequently implemented on the FPGA at
+50 MHz and its physical UART output matched all eight expected lines, ending in `ALL PASS`.
+This is one confirmed hardware run; the second reset-only run is deferred. The two simulation
+reset runs remain separate evidence. Advanced RV32 cases were tested in simulation; its
+physical demonstration used the Hello program.
+
+### How to reproduce
+
+```sh
+python scripts/test_board_demo.py
+```
+
+The command builds the two sources and checks both runs against fixed UART text.
+Use the resulting `build/fpga/board-rv64/imem.mem` and `dmem.mem` for `top_arty` with
+`XLEN=64`, `M_EXT=1`. Expected output, the disassembly, trace and source-hashed result
+are saved beside the images. See `docs/software.md` for the output and board procedure.

@@ -659,3 +659,40 @@ After completion the core stops, but the UART finishes the byte it is sending; w
 outputs are left unconnected here; a testbench reads them inside `gen_single.cpu` or `gen_pipe.cpu`.
 Pipeline stalls and flushes may leave cycles without a retirement record. During a multiply/divide
 wait, older stores advance once; holding the younger stages must not repeat RAM or peripheral writes.
+
+## Arty A7-100T board connections
+
+`fpga/arty_a7_100t/top_arty.v` connects the pipelined `soc_top` to the board. Parameters are
+`XLEN=32` (32 or 64), `M_EXT=1` (0 or 1), `IMEM_INIT="imem.mem"` and
+`DMEM_INIT="dmem.mem"`. Forwarding stays enabled. The memory map and 16 KB memory sizes
+are the same as the default software build. Images must match the selected width and ISA.
+
+| Port | Direction | Connection |
+|---|---|---|
+| `CLK100MHZ` | input | Board's 100 MHz oscillator |
+| `btn_reset` | input | BTN0, active high |
+| `sw[3:0]` | input | Switches, synchronised inside the existing MMIO block |
+| `led[3:0]` | output | Four program-controlled LEDs |
+| `uart_rxd_out` | output | FPGA TX to USB-UART, 115200 baud, 8N1 |
+| `led0_r/g/b` | output | RGB LED: red/green result, blinking blue while running |
+
+`clk_gen.v` uses PLLE2_BASE and BUFG clock buffers to produce 50 MHz from 100 MHz
+(multiply by 10, divide by 20). This is a timing target, not a measured maximum frequency.
+`reset_sync.v` starts with reset asserted. BTN0 or loss of PLL lock asserts reset immediately;
+after both clear, reset releases on the second CPU clock edge. The CPU then resumes on the
+following edge. Reset release is synchronised; the button is not debounced. Memory contents
+are preserved by CPU reset.
+
+The result LED waits for `completed && !uart_busy`. PASS is green, a failed or invalid TOHOST
+status is red, and ECALL/EBREAK without PASS is red+green. A recorded illegal instruction or
+access error makes the final indication red, including when followed by a PASS or halt.
+Blue uses bit25 of a counter and stops after completion and UART drain. The four ordinary
+LEDs remain entirely program-controlled.
+
+`arty_a7_100t.xdc` maps every external port to the
+[Digilent Arty A7-100 Rev. D/E pins](https://github.com/Digilent/digilent-xdc/blob/master/Arty-A7-100-Master.xdc)
+and specifies the 10 ns board-clock period. The PLL uses the dedicated primitive described in
+[AMD UG953](https://docs.amd.com/r/en-US/ug953-vivado-7series-libraries/PLLE2_BASE).
+Only these board RTL files and the processor RTL belong in the Vivado design source set.
+`sim/tb/arty_clock_models.v` supplies simulation stand-ins and must not be added to Vivado.
+Build automation, implemented timing and physical-board checks are separate work.

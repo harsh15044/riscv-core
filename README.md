@@ -16,4 +16,10 @@ Run the combined verification campaign with `python scripts/regress.py --phase 4
 add `--ripes` to regenerate the independent reference results with Ripes.
 See [test results and instructions](docs/verification.md#compiled-programs-official-isa-tests-and-independent-results),
 including the unimplemented misaligned-access cases.
-FPGA synthesis, timing and physical board validation remain pending.
+The Arty board wrapper, 50 MHz clock/reset circuits and pin constraints are in
+`fpga/arty_a7_100t/`; see [board connections](docs/interfaces.md#arty-a7-100t-board-connections).
+Run their simulation checks with `python scripts/test_arty.py`.
+Both RV32IM and RV64IM have been implemented at 50 MHz and have produced the expected UART
+output on the Arty A7-100T: Hello on RV32 and the combined self-check program on RV64.
+The additional physical RV64 reset-repeat check is deferred; Vivado warnings and the known
+ISA limitations remain documented. See [FPGA programming and builds](docs/fpga.md).
