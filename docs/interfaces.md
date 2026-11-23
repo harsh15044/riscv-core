@@ -285,15 +285,22 @@ clock edge. Instructions remain 32 bits wide in both RV32 and RV64.
 | BASE_ADDR | 0 | XLEN-wide start address |
 | DEPTH | 4096 | Number of 32-bit words; default capacity 16 KiB |
 | INIT | "" | Optional hex image loaded once with readmemh |
+| LOADER_EN | 0 | Enable the optional byte-write port |
 
 | Port | Direction | Width | Meaning |
 |---|---|---|---|
 | addr | Input | XLEN | Full instruction byte address |
 | instr | Output | 32 | Instruction word, or NOP for an invalid fetch address |
+| clk | Input | 1 | Rising-edge loader write clock |
+| loader_we | Input | 1 | Write one byte when LOADER_EN=1 |
+| loader_addr | Input | XLEN | Absolute byte address for the loader write |
+| loader_data | Input | 8 | Byte to write |
 
 The module subtracts BASE_ADDR and selects word `(addr - BASE_ADDR)/4`. It checks the full unsigned
 address range before narrowing the array index. Out-of-range or non-4-byte-aligned addresses return
-NOP (0x00000013). There is no clock, write port or reset input.
+NOP (0x00000013). With LOADER_EN=1, an in-range loader write replaces the addressed
+byte on a rising edge; other bytes stay unchanged. Reads retain their existing timing.
+With LOADER_EN=0, tie the loader inputs low. There is no reset input.
 
 ## Data memory — module name: dmem
 
@@ -628,6 +635,7 @@ when SYNTHESIS is defined; hardware IM builds use the pipeline.
 | IMEM_BYTES, DMEM_BYTES | 16384 each | Memory capacities |
 | IMEM_INIT, DMEM_INIT | "" | Optional hex images loaded once into the memories |
 | CLK_FREQ, BAUD | 50000000, 115200 | UART timing |
+| LOADER_EN | 0 | Enable guarded loader writes while the application is reset |
 
 | Port | Direction | Width | Meaning |
 |---|---|---|---|
@@ -638,6 +646,14 @@ when SYNTHESIS is defined; hardware IM builds use the pipeline.
 | uart_busy | Output | 1 | A byte is still being sent |
 | completed, completion_reason, completion_status | Output | 1 / 2 / 32 | From the core |
 | illegal_seen, access_error | Output | 1 each | Sticky diagnostics from the core |
+| loader_active, loader_we | Input | 1 each | Hold application reset; request one byte write |
+| loader_addr, loader_data | Input | XLEN / 8 | Absolute byte address and byte value |
+| loader_accept | Output | 1 | This enabled loader write addresses IMEM or DMEM |
+
+With LOADER_EN=1 and loader_active=1, CPU and application MMIO are held in reset.
+Loader writes can reach IMEM and DMEM only; they cannot write peripherals. DMEM shares
+its existing write port, with the loader byte placed into the addressed lane. CPU reset
+does not erase either memory. Tie loader inputs low in builds without a loader.
 
 Every range check subtracts the region start using one extra address bit and compares the offset
 with the region size, so an address below a region wraps to a large offset and never matches.
@@ -664,7 +680,7 @@ wait, older stores advance once; holding the younger stages must not repeat RAM 
 
 `fpga/arty_a7_100t/top_arty.v` connects the pipelined `soc_top` to the board. Parameters are
 `XLEN=32` (32 or 64), `M_EXT=1` (0 or 1), `IMEM_INIT="imem.mem"` and
-`DMEM_INIT="dmem.mem"`. Forwarding stays enabled. The memory map and 16 KB memory sizes
+`DMEM_INIT="dmem.mem"` and `LOADER_EN=0`. Forwarding stays enabled. The memory map and 16 KB memory sizes
 are the same as the default software build. Images must match the selected width and ISA.
 
 | Port | Direction | Connection |
@@ -674,6 +690,7 @@ are the same as the default software build. Images must match the selected width
 | `sw[3:0]` | input | Switches, synchronised inside the existing MMIO block |
 | `led[3:0]` | output | Four program-controlled LEDs |
 | `uart_rxd_out` | output | FPGA TX to USB-UART, 115200 baud, 8N1 |
+| `uart_txd_in` | input | USB-UART TX to FPGA RX, pin A9; used when LOADER_EN=1 |
 | `led0_r/g/b` | output | RGB LED: red/green result, blinking blue while running |
 
 `clk_gen.v` uses PLLE2_BASE and BUFG clock buffers to produce 50 MHz from 100 MHz
@@ -682,6 +699,12 @@ are the same as the default software build. Images must match the selected width
 after both clear, reset releases on the second CPU clock edge. The CPU then resumes on the
 following edge. Reset release is synchronised; the button is not debounced. Memory contents
 are preserved by CPU reset.
+
+With LOADER_EN=1, synchronised SW3 selects load mode. SW3 up resets the application
+and invalidates its old upload. SW3 down permits execution only after a complete,
+checked upload and the final reply has drained. BTN0 restarts the uploaded application;
+it does not reset the loader. PLL-lock loss resets both. The physical TX pin switches
+between loader replies and application UART. See [UART loading](uart-loader.md).
 
 The result LED waits for `completed && !uart_busy`. PASS is green, a failed or invalid TOHOST
 status is red, and ECALL/EBREAK without PASS is red+green. A recorded illegal instruction or
@@ -696,3 +719,29 @@ and specifies the 10 ns board-clock period. The PLL uses the dedicated primitive
 Only these board RTL files and the processor RTL belong in the Vivado design source set.
 `sim/tb/arty_clock_models.v` supplies simulation stand-ins and must not be added to Vivado.
 Build automation, implemented timing and physical-board checks are separate work.
+
+## UART receiver and loader
+
+`uart_rx` has CLK_FREQ=50000000 and BAUD=115200 parameters. Inputs are clk, synchronous
+rst and serial rx. Outputs are data[7:0], a one-cycle valid pulse, and a one-cycle
+framing_error pulse. It synchronises RX through two flip-flops, checks the start bit,
+samples eight data bits and checks the stop bit. A fractional accumulator supplies
+16 sample ticks per bit. A held-low line needs an idle-high level before another frame.
+
+`uart_loader` parameters are XLEN=32, M_EXT=0, CLK_FREQ=50000000, IMEM_BASE=0,
+IMEM_BYTES=16384, DMEM_BASE=0x10000 and DMEM_BYTES=16384.
+
+| Port | Direction | Width | Meaning |
+|---|---|---|---|
+| clk, rst | Input | 1 each | Clock and synchronous controller reset |
+| load_mode | Input | 1 | Synchronised load/run switch |
+| rx_data, rx_valid, rx_error | Input | 8 / 1 / 1 | Decoded UART byte and receive pulses |
+| tx_busy | Input | 1 | Response UART is sending a byte |
+| mem_accept | Input | 1 | SoC accepts the current byte write |
+| tx_data, tx_start | Output | 8 / 1 | Response byte and one-cycle send request |
+| cpu_hold, image_valid | Output | 1 each | Application reset request and complete-image validity |
+| mem_we, mem_addr, mem_data | Output | 1 / XLEN / 8 | Checked byte-write request |
+
+The controller buffers a packet before checking CRC, sequence, address and remaining
+coverage. Only accepted packets write RAM. The complete framing, commands, errors and
+retry contract are specified in [uart-loader.md](uart-loader.md#packet-format).

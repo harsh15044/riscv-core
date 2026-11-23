@@ -17,15 +17,16 @@ OUT = ROOT / "build/arty"
 BOARD = ("fpga/arty_a7_100t/top_arty.v", "fpga/arty_a7_100t/clk_gen.v",
          "fpga/arty_a7_100t/reset_sync.v")
 MODELS = "sim/tb/arty_clock_models.v"
+LOADER_RTL = ("rtl/soc/uart_rx.v", "rtl/soc/uart_loader.v")
 XDC = "fpga/arty_a7_100t/arty_a7_100t.xdc"
-SOURCES = (*RTL, "rtl/core/rv_defs.vh", *BOARD, XDC, MODELS,
+SOURCES = (*RTL, *LOADER_RTL, "rtl/core/rv_defs.vh", *BOARD, XDC, MODELS,
            "sim/tb/tb_top_arty.v", "sim/tb/tb_reset_sync.v", "scripts/test_arty.py",
            "scripts/test_cpu.py", "scripts/test_core_pipe.py", "scripts/test_soc.py",
            "scripts/run_sim.py", "scripts/sw_common.py")
 PINS = {"CLK100MHZ": "E3", "btn_reset": "D9", "sw[0]": "A8", "sw[1]": "C11",
         "sw[2]": "C10", "sw[3]": "A10", "led[0]": "H5", "led[1]": "J5",
         "led[2]": "T9", "led[3]": "T10", "led0_r": "G6", "led0_g": "F6",
-        "led0_b": "E1", "uart_rxd_out": "D10"}
+        "led0_b": "E1", "uart_rxd_out": "D10", "uart_txd_in": "A9"}
 
 
 def digest(path):
@@ -125,9 +126,9 @@ def main():
                 image = OUT / (stem + ".vvp")
                 run(stem + "-compile", ["iverilog", "-g2005", "-Wall", "-I", "rtl/core",
                     "-s", "tb_top_arty", f"-Ptb_top_arty.XLEN={width}", f"-Ptb_top_arty.M_EXT={m_ext}",
-                    "-o", image, *RTL, *BOARD, MODELS, "sim/tb/tb_top_arty.v"])
+                    "-o", image, *RTL, *LOADER_RTL, *BOARD, MODELS, "sim/tb/tb_top_arty.v"])
                 lint = run(stem + "-lint", [*lint_base, "--top-module", "top_arty", f"-GXLEN={width}",
-                    f"-GM_EXT={m_ext}", *RTL, *BOARD, MODELS])
+                    f"-GM_EXT={m_ext}", *RTL, *LOADER_RTL, *BOARD, MODELS])
                 if lint.strip():
                     raise ValueError(f"{stem} lint: {lint}")
                 names = ["pass", "fail", "protocol", "ecall", "ebreak", "illegal", "access-error",

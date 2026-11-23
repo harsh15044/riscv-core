@@ -32,6 +32,10 @@ To build the memory images without running simulation:
 python scripts/build_sw.py sw/examples/hello.c --xlen 32 --isa i
 ```
 
+For a loader-enabled FPGA, send the resulting `program.elf` using
+`python scripts/uart_load.py build/sw/hello-rv32i/program.elf --port COM11`.
+See [UART loading](uart-loader.md) for the one-time FPGA build and SW3 controls.
+
 To run the software-flow tests:
 
 ```powershell

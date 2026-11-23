@@ -31,7 +31,8 @@ module tb_memories;
     reg [XLEN-1:0] pattern;
 
     imem #(.XLEN(XLEN), .BASE_ADDR(IMEM_BASE), .DEPTH(IMEM_DEPTH), .INIT(IMEM_INIT)) instruction_mem (
-        .addr(iaddr), .instr(instr)
+        .addr(iaddr), .instr(instr), .clk(clk), .loader_we(1'b0),
+        .loader_addr({XLEN{1'b0}}), .loader_data(8'd0)
     );
     dmem #(.XLEN(XLEN), .BASE_ADDR(DMEM_BASE), .DEPTH(DMEM_DEPTH), .INIT(DMEM_INIT)) data_mem (
         .clk(clk), .addr(daddr), .we(we), .wdata(wdata), .wmask(wmask), .rdata(rdata)

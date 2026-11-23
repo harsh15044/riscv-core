@@ -41,7 +41,8 @@ module tb_soc;
         .clk(clk), .rst(rst), .switches(switches), .leds(leds), .uart_tx(uart_tx),
         .uart_busy(uart_busy), .completed(completed), .completion_reason(completion_reason),
         .completion_status(completion_status), .illegal_seen(illegal_seen),
-        .access_error(access_error)
+        .access_error(access_error), .loader_active(1'b0), .loader_we(1'b0),
+        .loader_addr({XLEN{1'b0}}), .loader_data(8'd0), .loader_accept()
     );
 
     //testbench-only views keep the checks independent of the selected core hierarchy.

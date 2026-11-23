@@ -88,7 +88,8 @@ module tb_core_pipe;
         .illegal_seen(illegal_seen), .access_error(access_error)
     );
     imem #(.XLEN(XLEN), .BASE_ADDR(IMEM_BASE), .DEPTH(IWORDS), .INIT("")) instruction_mem (
-        .addr(imem_addr), .instr(imem_instr)
+        .addr(imem_addr), .instr(imem_instr), .clk(clk), .loader_we(1'b0),
+        .loader_addr({XLEN{1'b0}}), .loader_data(8'd0)
     );
     dmem #(.XLEN(XLEN), .BASE_ADDR(DMEM_BASE), .DEPTH(DWORDS), .INIT("")) data_mem (
         .clk(clk), .addr(dmem_addr), .we(ram_we), .wdata(dmem_wdata),

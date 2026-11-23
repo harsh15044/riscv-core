@@ -978,3 +978,54 @@ The command builds the two sources and checks both runs against fixed UART text.
 Use the resulting `build/fpga/board-rv64/imem.mem` and `dmem.mem` for `top_arty` with
 `XLEN=64`, `M_EXT=1`. Expected output, the disassembly, trace and source-hashed result
 are saved beside the images. See `docs/software.md` for the output and board procedure.
+
+## UART program loader
+
+### Results
+
+The receiver passes all 256 byte values, consecutive frames, false starts, framing-error
+recovery and reset during a frame. Tests use both 16 and 434 clocks/bit; the 434-clock
+case also checks a sender running 2% faster and slower.
+
+Six loader/SoC configurations pass: RV32/RV64 with M disabled/enabled, plus both RV64
+settings with memory addresses above 4 GiB. Each checks two uploaded programs and a
+reset-only rerun: **18 application runs**. The tests inspect every uploaded byte, RAM
+retention, UART text, LEDs, completion, and suppression of CPU effects during loading.
+Bad CRC, command, length, address/order, sequence, session, incomplete images, framing,
+timeout and refused-write cases are covered. Identical retries do not repeat writes.
+
+All **12 host tests** pass on Windows and Ubuntu. They cover framing/CRC, reply parsing,
+retries and failures, capability checks, complete-image ordering and ELF conversion for
+both widths. Three disposable RTL faults—disabled CRC checks, duplicate suppression and
+CPU holding—are rejected by the tests.
+
+The complete board-wrapper simulation passes two 115200-baud probes, one at each width.
+An RV64IM run then sends two full 32 KiB firmware images through the RX pin, checks
+65,536 accepted writes, and runs the first image twice with BTN0 before replacing it.
+All three application runs pass; 4,784 physical TX-pin bytes match the expected loader
+replies and program output. Only serial timing is accelerated to 16 clocks/bit for these
+full uploads; the CPU clock stays at 50 MHz. Loader-enabled board lint passes at both widths.
+
+Affected legacy checks also pass: 308,010 memory checks; 60 single-cycle SoC runs;
+158 pipeline/IM SoC runs; and 84 board-wrapper runs with 75 reset checks. Strict lint
+passes for the tested configurations. Six standalone CPU testbench configurations
+elaborate with the new memory-port tie-offs. Unchanged module suites and the full
+Phase 4 campaign were not rerun.
+
+Vivado 2025.2 RTL elaboration passes with LOADER_EN=1 at both widths, real clock
+primitives and all 15 external pin assignments. There are no critical warnings/errors;
+existing processor/debug-port warnings remain. This does not establish routed timing
+or a physical upload. Earlier FPGA results describe builds with the loader disabled.
+
+### How to reproduce
+
+```sh
+python scripts/test_uart_loader.py
+python scripts/test_uart_loader_board.py
+```
+
+The first command runs receiver, controller/SoC, host tests and lint. The second checks
+the top-level serial pins, reply/application TX selection and board reset/run controls.
+Logs and source-hashed results go under `build/uart-loader/` and `build/uart-loader-board/`.
+See [UART loading](uart-loader.md) for FPGA build and upload instructions. Physical
+loading of two programs and loader-enabled routed timing remain pending.

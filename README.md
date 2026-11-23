@@ -23,3 +23,8 @@ Both RV32IM and RV64IM have been implemented at 50 MHz and have produced the exp
 output on the Arty A7-100T: Hello on RV32 and the combined self-check program on RV64.
 The additional physical RV64 reset-repeat check is deferred; Vivado warnings and the known
 ISA limitations remain documented. See [FPGA programming and builds](docs/fpga.md).
+
+Optional UART program loading is available with `LOADER_EN=1` on `top_arty`.
+After one loader-enabled bitstream build, upload a new ELF through USB-UART without
+rebuilding the hardware. See [the loader guide](docs/uart-loader.md). Simulation and
+Vivado RTL elaboration pass; physical uploads and new routed timing remain pending.

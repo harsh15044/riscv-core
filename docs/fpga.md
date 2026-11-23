@@ -88,6 +88,13 @@ Use the new `.bit` file from `<project>.runs/impl_1/` in Hardware Manager.
 
 ## Results and limits
 
+The optional [UART loader](uart-loader.md) uses `LOADER_EN=1` on `top_arty`.
+Include `rtl/soc/uart_rx.v` and `uart_loader.v` along with the other design sources.
+Add `LOADER_EN=1` to the generic list above, rebuild once and check the new routed timing.
+Then SW3 up selects uploading and SW3 down runs a complete uploaded image. BTN0 reruns it.
+The prebuilt bitstreams above have the loader disabled. Existing 50 MHz results apply
+to those earlier builds; loader-enabled timing and physical transfers remain pending.
+
 Both widths meet their configured internal timing at 50 MHz and have produced the expected
 physical UART output. The extra physical RV64 reset-repeat/RGB check is deferred; two
 reset-only RV64 runs already pass in simulation. Timing/methodology/DRC warnings remain in

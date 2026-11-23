@@ -25,7 +25,7 @@ module tb_top_arty;
         .XLEN(XLEN), .M_EXT(M_EXT),
         .IMEM_INIT("build/arty/imem.mem"), .DMEM_INIT("build/arty/dmem.mem")
     ) dut (
-        .CLK100MHZ(CLK100MHZ), .btn_reset(btn_reset), .sw(sw), .led(led),
+        .CLK100MHZ(CLK100MHZ), .btn_reset(btn_reset), .sw(sw), .uart_txd_in(1'b1), .led(led),
         .uart_rxd_out(uart_rxd_out), .led0_r(led0_r), .led0_g(led0_g), .led0_b(led0_b)
     );
 

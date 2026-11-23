@@ -66,7 +66,8 @@ module tb_core_single;
         .retire_mem_data(retire_mem_data), .retire_halt_reason(retire_halt_reason)
     );
     imem #(.XLEN(XLEN), .BASE_ADDR(RESET_PC), .DEPTH(IWORDS)) instruction_mem (
-        .addr(imem_addr), .instr(imem_instr)
+        .addr(imem_addr), .instr(imem_instr), .clk(clk), .loader_we(1'b0),
+        .loader_addr({XLEN{1'b0}}), .loader_data(8'd0)
     );
     dmem #(.XLEN(XLEN), .BASE_ADDR(DATA_BASE), .DEPTH(DWORDS)) data_mem (
         .clk(clk), .addr(inspect ? inspect_addr : dmem_addr),
