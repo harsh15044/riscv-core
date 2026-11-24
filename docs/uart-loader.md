@@ -13,8 +13,9 @@ before executing, even if those files contain a program. The XDC includes RX on 
 on D10. Rebuild synthesis, implementation and bitstream, check timing, then program it.
 
 The existing prebuilt Hello/demo bitstreams have `LOADER_EN=0` and cannot accept uploads.
-The loader-enabled design has simulation and RTL-elaboration coverage; its routed timing
-and physical uploads still need checking.
+Loader-enabled RV32IM and RV64IM builds meet their specified internal timing at 50 MHz
+and have run the [FPGA example programs](fpga-programs.md). That guide lists individual
+build/upload commands and expected output.
 
 ## Upload and run
 

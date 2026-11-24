@@ -21,10 +21,12 @@ The Arty board wrapper, 50 MHz clock/reset circuits and pin constraints are in
 Run their simulation checks with `python scripts/test_arty.py`.
 Both RV32IM and RV64IM have been implemented at 50 MHz and have produced the expected UART
 output on the Arty A7-100T: Hello on RV32 and the combined self-check program on RV64.
-The additional physical RV64 reset-repeat check is deferred; Vivado warnings and the known
-ISA limitations remain documented. See [FPGA programming and builds](docs/fpga.md).
+The loader-enabled RV64 demo also reproduced its output after BTN0 with green observed.
+Vivado warnings and known ISA limitations remain documented. See [FPGA programming and builds](docs/fpga.md).
 
 Optional UART program loading is available with `LOADER_EN=1` on `top_arty`.
 After one loader-enabled bitstream build, upload a new ELF through USB-UART without
-rebuilding the hardware. See [the loader guide](docs/uart-loader.md). Simulation and
-Vivado RTL elaboration pass; physical uploads and new routed timing remain pending.
+rebuilding the hardware. See [the loader guide](docs/uart-loader.md).
+Both loader-enabled widths have routed timing and physical program checks at 50 MHz.
+Run the [FPGA example programs individually](docs/fpga-programs.md), including their
+build/upload commands and expected output.

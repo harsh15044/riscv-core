@@ -86,20 +86,16 @@ dependent implementation run. Run **Synthesis → Implementation**, inspect fina
 setup/hold timing and design-rule messages, then **Generate Bitstream**.
 Use the new `.bit` file from `<project>.runs/impl_1/` in Hardware Manager.
 
-## Results and limits
+## UART loading
 
 The optional [UART loader](uart-loader.md) uses `LOADER_EN=1` on `top_arty`.
 Include `rtl/soc/uart_rx.v` and `uart_loader.v` along with the other design sources.
 Add `LOADER_EN=1` to the generic list above, rebuild once and check the new routed timing.
 Then SW3 up selects uploading and SW3 down runs a complete uploaded image. BTN0 reruns it.
-The prebuilt bitstreams above have the loader disabled. Existing 50 MHz results apply
-to those earlier builds; loader-enabled timing and physical transfers remain pending.
-
-Both widths meet their configured internal timing at 50 MHz and have produced the expected
-physical UART output. The extra physical RV64 reset-repeat/RGB check is deferred; two
-reset-only RV64 runs already pass in simulation. Timing/methodology/DRC warnings remain in
-the supplied reports, including external I/O-delay, reset, configuration-voltage and DSP
-recommendations. These builds are not claimed as warning-free signoff or verified maximum
-frequencies. The known ISA test failures/exclusions are listed in [verification.md](verification.md).
+The prebuilt bitstreams above have the loader disabled. Use the
+[individual program guide](fpga-programs.md) for build/upload commands and expected output.
+All measured results and known ISA failures are in
+[Verification](verification.md#fpga-program-results), including
+[Vivado timing and resource use](verification.md#fpga-implementation-results).
 
 Source pin assignments and board interfaces are described in [interfaces.md](interfaces.md#arty-a7-100t-board-connections).
