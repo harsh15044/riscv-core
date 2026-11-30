@@ -1,32 +1,77 @@
-# RISC-V Processor
+# RISC-V core for the Arty A7
 
-A configurable five-stage pipelined RISC-V processor for the Arty A7-100T FPGA board.
+A five-stage RISC-V processor written in Verilog for the Digilent Arty A7-100T.
+The same RTL builds as **RV32I, RV32IM, RV64I or RV64IM**. Both IM configurations
+ran at **50 MHz** on the board. With the UART loader enabled, you can switch from
+one C or assembly program to another over USB using the same bitstream.
 
-The RTL implements RV32I/RV64I execution, forwarding, central hazard control and optional integer
-multiplication/division. Set `M_EXT=1` on `core_pipe` for RV32IM/RV64IM; existing base-I builds
-default to `M_EXT=0`. The single-cycle core is retained as a simulation reference.
+![Five-stage RV32/RV64 datapath showing the four pipeline registers, EX operand forwarding, branch redirects and register writeback.](docs/core-pipeline.svg)
 
-For the complete system, set `PIPELINED=1` and `M_EXT=1` on `soc_top`. Both core selections
-use the same instruction/data memories, UART and switch/LED registers. The wrapper defaults
-remain single-cycle base-I for existing builds.
+## Run a program in simulation
 
-Interfaces and reproducible simulation results are in `docs/interfaces.md` and `docs/verification.md`.
-To compile and run your own C or assembly programs, follow [the software guide](docs/software.md).
-Run the combined verification campaign with `python scripts/regress.py --phase 4`;
-add `--ripes` to regenerate the independent reference results with Ripes.
-See [test results and instructions](docs/verification.md#compiled-programs-official-isa-tests-and-independent-results),
-including the unimplemented misaligned-access cases.
-The Arty board wrapper, 50 MHz clock/reset circuits and pin constraints are in
-`fpga/arty_a7_100t/`; see [board connections](docs/interfaces.md#arty-a7-100t-board-connections).
-Run their simulation checks with `python scripts/test_arty.py`.
-Both RV32IM and RV64IM have been implemented at 50 MHz and have produced the expected UART
-output on the Arty A7-100T: Hello on RV32 and the combined self-check program on RV64.
-The loader-enabled RV64 demo also reproduced its output after BTN0 with green observed.
-Vivado warnings and known ISA limitations remain documented. See [FPGA programming and builds](docs/fpga.md).
+You need Python 3.9+, pyelftools, a bare-metal RISC-V GCC toolchain and Icarus
+Verilog. On Windows, install those tools in Ubuntu WSL and use `python` in place
+of `python3` when running the command from PowerShell.
 
-Optional UART program loading is available with `LOADER_EN=1` on `top_arty`.
-After one loader-enabled bitstream build, upload a new ELF through USB-UART without
-rebuilding the hardware. See [the loader guide](docs/uart-loader.md).
-Both loader-enabled widths have routed timing and physical program checks at 50 MHz.
-Run the [FPGA example programs individually](docs/fpga-programs.md), including their
-build/upload commands and expected output.
+From the repository root, run the Hello example on the 32-bit pipeline:
+
+```sh
+python3 scripts/run_sim.py sw/examples/hello.c --xlen 32 --isa i --core pipe
+```
+
+The program prints 42 in hexadecimal. The simulator also reports the return value
+from `main`:
+
+```text
+Hello from RISC-V
+0x0000002A
+PASS run 1: main returned 0
+```
+
+To try multiplication and division on the 64-bit pipeline, use
+`sw/examples/muldiv.c` with `--xlen 64 --isa im --core pipe`.
+The [software guide](docs/software.md) also covers writing your own program.
+
+## Processor design
+
+The pipeline forwards results to dependent instructions. If the next instruction
+needs a value that is still being loaded, it stalls for one cycle. Taken branches
+and jumps flush younger instructions. The optional M extension adds a registered
+multiplier and an iterative divider. The [pipeline RTL](rtl/core/core_pipe.v)
+shows how the stages connect.
+
+The [system wrapper](rtl/soc/soc_top.v) connects either the pipeline or the
+single-cycle reference core to the same memories and peripherals. Set
+`PIPELINED=1` for the pipeline and `M_EXT=1` for multiply/divide. Both default
+to zero on this wrapper. See the [RTL interfaces and memory map](docs/interfaces.md).
+
+## Run on the Arty A7-100T
+
+1. Build and program a loader-enabled bitstream for the desired width in Vivado.
+   Follow the [FPGA build instructions](docs/fpga.md#rebuild-from-source) and
+   [UART loader settings](docs/uart-loader.md#build-the-fpga-design-once).
+2. Raise **SW3** to hold the CPU in reset. Upload a matching program ELF over the
+   board’s USB-UART port. The [FPGA examples](docs/fpga-programs.md) give the build
+   and upload commands for each program.
+3. After `Upload verified`, lower **SW3**. The program starts and its UART output
+   appears in the same terminal. With SW3 down, press **BTN0** to restart it.
+
+### Board results
+
+Both builds below include forwarding, the M extension and the UART loader.
+Resource counts and setup slack are from Vivado after routing.
+
+| Arty A7-100T | RV32IM | RV64IM |
+|:---|---:|---:|
+| CPU clock | 50 MHz | 50 MHz |
+| LUTs | 9,986 | 13,063 |
+| Flip-flops | 2,422 | 4,074 |
+| DSP blocks | 4 | 16 |
+| Worst setup slack | +0.283 ns | +0.155 ns |
+| Programs with expected UART output and green status LED | 10 | 12 |
+
+The [verification results](docs/verification.md) cover individual RTL blocks,
+compiled programs, ISA tests, Ripes comparisons and board runs. In the full
+regression (`python3 scripts/regress.py --phase 4`), the two misaligned-access
+tests fail because loads and stores require natural alignment. The two
+`FENCE.I` tests are excluded. [ISA test breakdown and reproduction commands](docs/verification.md#compiled-programs-official-isa-tests-and-independent-results).

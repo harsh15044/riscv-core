@@ -1,0 +1,151 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="594" viewBox="0 0 1200 594"
+     role="img" aria-labelledby="title description">
+  <title id="title">Five-stage RV32/RV64 processor datapath</title>
+  <desc id="description">The four pipeline registers separate fetch, decode, execute, memory and
+  writeback. EX resolves branch and jump targets and selects the ALU, jump-link or multiply/divide
+  result. Both later pipeline registers can forward ready values back to EX. The register file in
+  decode receives the writeback value. The hazard unit controls stalls, bubbles and redirects.</desc>
+  <defs>
+    <marker id="data-arrow" viewBox="0 0 8 8" refX="7.3" refY="4" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0 0 8 4 0 8Z" fill="#394c60"/>
+    </marker>
+    <marker id="forward-arrow" viewBox="0 0 8 8" refX="7.3" refY="4" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0 0 8 4 0 8Z" fill="#195b9e"/>
+    </marker>
+    <marker id="redirect-arrow" viewBox="0 0 8 8" refX="7.3" refY="4" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0 0 8 4 0 8Z" fill="#914315"/>
+    </marker>
+    <marker id="write-arrow" viewBox="0 0 8 8" refX="7.3" refY="4" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0 0 8 4 0 8Z" fill="#166158"/>
+    </marker>
+    <style>
+      text { font-family: "Segoe UI", Arial, sans-serif; fill: #192b3d; }
+      .stage { font-size: 23px; font-weight: 650; }
+      .short { font-size: 15px; font-weight: 700; fill: #486681; letter-spacing: 1px; }
+      .block { fill: #fff; stroke: #7b8e9e; stroke-width: 1.6; }
+      .name { font-size: 16px; font-weight: 600; text-anchor: middle; }
+      .small { font-size: 15px; text-anchor: middle; }
+      .reg { fill: #324a5f; }
+      .reg-label text { fill: white; font-size: 15px; font-weight: 650; letter-spacing: 1px; text-anchor: middle; }
+      .wire, .bus, .forward, .redirect, .write { fill: none; stroke-linejoin: round; stroke-width: 2; }
+      .wire, .bus { stroke: #394c60; }
+      .wire { marker-end: url(#data-arrow); }
+      .forward { stroke: #195b9e; marker-end: url(#forward-arrow); }
+      .redirect { stroke: #914315; marker-end: url(#redirect-arrow); }
+      .write { stroke: #166158; marker-end: url(#write-arrow); }
+      .return-label { font-size: 15px; font-weight: 600; }
+    </style>
+  </defs>
+  <rect width="1200" height="594" rx="12" fill="#f8fafc"/>
+
+  <g transform="translate(0 28)">
+    <text class="short" x="28" y="0">IF</text><text class="stage" x="28" y="29">Fetch</text>
+    <text class="short" x="230" y="0">ID</text><text class="stage" x="230" y="29">Decode</text>
+    <text class="short" x="441" y="0">EX</text><text class="stage" x="441" y="29">Execute</text>
+    <text class="short" x="797" y="0">MEM</text><text class="stage" x="797" y="29">Memory access</text>
+    <text class="short" x="1031" y="0">WB</text><text class="stage" x="1031" y="29">Writeback</text>
+  </g>
+  <path d="M28 72H1172" stroke="#c4d0da"/>
+
+  <!-- Registers at stage boundaries. -->
+  <g class="reg">
+    <rect x="179" y="145" width="24" height="216" rx="3"/>
+    <rect x="394" y="145" width="24" height="216" rx="3"/>
+    <rect x="755" y="145" width="24" height="216" rx="3"/>
+    <rect x="975" y="145" width="24" height="216" rx="3"/>
+  </g>
+  <g class="reg-label">
+    <text transform="translate(196 253) rotate(-90)">IF / ID</text>
+    <text transform="translate(411 253) rotate(-90)">ID / EX</text>
+    <text transform="translate(772 253) rotate(-90)">EX / MEM</text>
+    <text transform="translate(992 253) rotate(-90)">MEM / WB</text>
+  </g>
+
+  <!-- IF and ID. The instruction input and PC both enter IF/ID. -->
+  <rect class="block" x="28" y="207" width="132" height="58" rx="5"/>
+  <text class="name" x="94" y="231">Program counter</text>
+  <text class="small" x="94" y="252">default PC + 4</text>
+  <path class="wire" d="M160 236H178"/>
+  <text x="30" y="313" font-size="15">Instruction in</text>
+  <path class="wire" d="M30 324H178"/>
+  <g class="block">
+    <rect x="228" y="152" width="140" height="44" rx="5"/>
+    <rect x="228" y="224" width="140" height="44" rx="5"/>
+    <rect x="228" y="299" width="140" height="51" rx="5"/>
+  </g>
+  <g class="name">
+    <text x="298" y="180">Decoder</text>
+    <text x="298" y="252">Immediate gen.</text>
+    <text x="298" y="321">Register file</text>
+  </g>
+  <text class="small" x="298" y="341">32 × XLEN</text>
+  <g class="wire">
+    <path d="M203 174H227"/><path d="M368 174H393"/>
+    <path d="M203 246H227"/><path d="M368 246H393"/>
+    <path d="M203 325H227"/><path d="M368 325H393"/>
+  </g>
+
+  <!-- EX. Forwarded operands feed ALU, comparisons and multiply/divide. -->
+  <path class="wire" d="M418 251H437"/>
+  <rect x="438" y="225" width="99" height="53" rx="5" fill="#e8f1fb" stroke="#507cad" stroke-width="1.6"/>
+  <text class="name" x="487" y="247">Operand</text><text class="name" x="487" y="267">forwarding</text>
+  <path class="bus" d="M537 251H552M552 172V332"/>
+  <g class="wire"><path d="M552 172H572"/><path d="M552 231H588"/><path d="M552 332H572"/></g>
+  <g fill="#394c60"><circle cx="552" cy="231" r="3"/><circle cx="552" cy="251" r="3"/></g>
+  <rect class="block" x="573" y="150" width="124" height="43" rx="5"/>
+  <text class="name" x="635" y="177">Branch / jump</text>
+  <path class="block" d="M575 201 695 217V245L575 261V241L589 231 575 221Z"/>
+  <text x="430" y="202" font-size="15">PC / immediate</text>
+  <path class="bus" d="M418 213H547"/>
+  <path class="wire" d="M557 213H574"/>
+  <text class="name" x="638" y="237">ALU</text>
+  <rect class="block" x="573" y="269" width="124" height="33" rx="5"/>
+  <text class="name" x="635" y="291">PC + 4 link</text>
+  <rect class="block" x="573" y="309" width="124" height="47" rx="5" stroke-dasharray="5 3"/>
+  <text class="name" x="635" y="330">Mul / div</text><text class="small" x="635" y="348">M extension</text>
+  <path class="block" d="M718 210 739 230V329L718 350Z"/>
+  <text transform="translate(734 282) rotate(-90)" class="small">Mux</text>
+  <g class="wire">
+    <path d="M695 231H717"/><path d="M697 285H717"/><path d="M697 332H717"/>
+    <path d="M739 280H754"/>
+  </g>
+  <path class="redirect" d="M635 150V112H94V206"/>
+  <text class="return-label" x="235" y="103" style="fill:#914315">Taken branch or jump redirects fetch</text>
+
+  <!-- MEM selects the value that MEM/WB carries into writeback. -->
+  <rect class="block" x="803" y="150" width="147" height="55" rx="5"/>
+  <text class="name" x="876" y="173">Load / store</text><text class="small" x="876" y="194">byte alignment</text>
+  <rect class="block" x="803" y="254" width="147" height="53" rx="5"/>
+  <text class="name" x="876" y="277">Result select</text><text class="small" x="876" y="297">load or EX value</text>
+  <g class="wire">
+    <path d="M779 178H802"/><path d="M876 205V253"/>
+    <path d="M779 280H802"/><path d="M950 280H974"/>
+  </g>
+  <rect class="block" x="1026" y="208" width="133" height="52" rx="5"/>
+  <rect class="block" x="1026" y="300" width="133" height="47" rx="5"/>
+  <text class="name" x="1092" y="240">Register write</text>
+  <text class="name" x="1092" y="329">Retire</text>
+  <path class="wire" d="M999 234H1025"/><path class="wire" d="M999 324H1025"/>
+
+  <!-- Feedback paths take values from the outputs of the later registers. -->
+  <path class="bus" d="M767 361V395H517" style="stroke:#195b9e"/>
+  <path class="forward" d="M507 395H463V279"/>
+  <text class="return-label" x="537" y="388" style="fill:#195b9e">Forward EX result (non-load)</text>
+  <path class="forward" d="M987 361V437H512V279"/>
+  <text class="return-label" x="592" y="430" style="fill:#195b9e">Forward writeback value (including loads)</text>
+  <path class="write" d="M1159 234H1175V478H298V351"/>
+  <text class="return-label" x="592" y="471" style="fill:#166158">Write rd · same-cycle bypass into decode</text>
+
+  <path d="M28 501H1172" stroke="#c4d0da"/>
+  <text x="28" y="537" class="stage">Hazard control</text>
+  <g font-size="16" font-weight="650">
+    <text x="230" y="533">Load-use dependency</text>
+    <text x="555" y="533">Taken branch or jump</text>
+    <text x="858" y="533">Multiply/divide in progress</text>
+  </g>
+  <g font-size="15">
+    <text x="230" y="557">Hold PC and IF/ID.</text><text x="230" y="577">Insert a bubble in ID/EX.</text>
+    <text x="555" y="557">Flush IF/ID and ID/EX.</text>
+    <text x="858" y="557">Hold PC, IF/ID and ID/EX.</text><text x="858" y="577">Older instructions drain.</text>
+  </g>
+</svg>
